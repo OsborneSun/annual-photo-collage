@@ -35,4 +35,4 @@
 
 [build.cjs](build.cjs) 把图标、数字轮廓和图片解码器的许可声明嵌入单文件网页。替换 HEIF 解码器时，用兼容构建替换 [assets/libheif-bundle.js](assets/libheif-bundle.js)，再运行 `node build.cjs`。扫码工具只在本地按需启动，不参与在线版的照片处理。
 
-以上第三方许可分别适用于对应组件。项目自有代码目前未另设许可。
+以上第三方许可分别适用于对应组件。项目自有代码采用 [MIT 许可证](https://github.com/OsborneSun/annual-photo-collage/blob/main/LICENSE)。示例照片不在 MIT 授权范围内，包括 `assets/reference.png` 中的照片及其在网页、截图和示例拼图中的副本或裁切版本。
