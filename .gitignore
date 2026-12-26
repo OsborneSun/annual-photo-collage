@@ -1,0 +1,10 @@
+node_modules/
+__pycache__/
+*.py[cod]
+previews/*
+!previews/.gitkeep
+拾光拼图.html
+*.zip
+.env*
+.DS_Store
+Thumbs.db
