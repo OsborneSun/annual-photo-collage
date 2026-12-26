@@ -1,0 +1,17 @@
+{
+  "name": "annual-photo-collage",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node build.cjs",
+    "export": "node tools/export.cjs",
+    "verify": "node build.cjs && node tools/layout-check.cjs && node tools/verify.cjs",
+    "phone": "node build.cjs && node tools/phone.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1"
+  }
+}

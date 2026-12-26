@@ -16,29 +16,35 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - name: Checkout repository
+        uses: actions/checkout@v6
         with:
           persist-credentials: false
-          fetch-depth: 0
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
 
-      # 成稿为独立网页。分享图和随包文档从已发布的固定版本读取。
-      - name: 准备站点与离线下载
-        env:
-          RESOURCES: 25f56e9133172c5db719117e732a52b83c9c9bd6
+      # export 会运行 build.cjs，网站和离线版使用同一次构建的 HTML。
+      - name: Build single-file web app and offline copy
         run: |
-          set -euo pipefail
-          test -s index.html
+          npm run export
+          node tools/layout-check.cjs
+          cmp index.html work/offline/年度照片拼图.html
+
+      - name: Assemble GitHub Pages site
+        run: |
           mkdir -p _site/docs
           cp index.html _site/
-          git show "$RESOURCES:docs/preview-editor.jpg" > _site/docs/preview-editor.jpg
-          test -s _site/docs/preview-editor.jpg
-          git show "$RESOURCES:ASSETS.md" > ASSETS.md
-          git show "$RESOURCES:使用说明.md" | sed "s@archive/refs/heads/main.zip@archive/$RESOURCES.zip@g" > 使用说明.md
-          cp index.html 年度照片拼图.html
-          python3 -m zipfile -c _site/annual-photo-collage.zip 年度照片拼图.html 使用说明.md ASSETS.md
+          cp docs/preview-editor.jpg _site/docs/
+          python3 -m zipfile -c _site/annual-photo-collage.zip work/offline/年度照片拼图.html work/offline/使用说明.md work/offline/ASSETS.md
           python3 -m zipfile -t _site/annual-photo-collage.zip
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v4
+          touch _site/.nojekyll
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
         with:
           path: _site
 
@@ -53,5 +59,6 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - id: deployment
+      - name: Deploy to GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v4

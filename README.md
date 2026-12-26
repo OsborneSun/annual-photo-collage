@@ -6,11 +6,11 @@
 
 于是我做了这个小工具，想把这一年喜欢的照片都放在一起。旅行时看到的风景，和朋友吃的一顿饭，还有某天下班路上随手拍的晚霞，都能在这张拼图里占个位置。
 
-**[在线制作 →](https://osbornesun.github.io/annual-photo-collage/)**　·　[看看成品](#拼图成品展示)　·　[下载离线版 ZIP](https://osbornesun.github.io/annual-photo-collage/annual-photo-collage.zip)　·　[使用说明](#制作属于你的年度拼图)
+**[在线制作 →](https://osbornesun.github.io/annual-photo-collage/)**　·　[看看成品](#拼图成品展示)　·　[下载离线版 ZIP](https://osbornesun.github.io/annual-photo-collage/annual-photo-collage.zip)　·　[使用说明](docs/使用说明.md)
 
 电脑和手机都能用，无需登录。照片只在你的设备上处理。
 
-[![年度照片拼图编辑器，左侧是照片库，中间是跨年海报，右侧可调整画布与年份](https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/preview-editor.jpg)](https://osbornesun.github.io/annual-photo-collage/)
+[![年度照片拼图编辑器，左侧是照片库，中间是跨年海报，右侧可调整画布与年份](docs/preview-editor.jpg)](https://osbornesun.github.io/annual-photo-collage/)
 
 ## 可以做些什么
 
@@ -34,13 +34,13 @@
 
 | 添加照片 | 选择画布和排版 | 切换年份字体 |
 | :---: | :---: | :---: |
-| [![手机上的年度拼图预览](https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/preview-mobile.jpg)](https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/preview-mobile.jpg) | [![手机画布比例面板](https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/preview-paper.jpg)](https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/preview-paper.jpg) | [![手机年份设置面板](https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/preview-year.jpg)](https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/preview-year.jpg) |
+| [![手机上的年度拼图预览](docs/preview-mobile.jpg)](docs/preview-mobile.jpg) | [![手机画布比例面板](docs/preview-paper.jpg)](docs/preview-paper.jpg) | [![手机年份设置面板](docs/preview-year.jpg)](docs/preview-year.jpg) |
 
 ## 给这一年选一种喜欢的字体
 
 同一组照片，换个字体就有了不同的感觉。下面是九款字体放在同一张拼图上的样子。
 
-![九款白色年份在同一组风景照片上的效果](https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/preview-fonts.jpg)
+![九款白色年份在同一组风景照片上的效果](docs/preview-fonts.jpg)
 
 跨年时，两个尾数分别向上、向下渐渐淡去。喜欢纯白实心字，可以关掉「尾数淡出」，再把不透明度调到 100%。
 
@@ -50,8 +50,8 @@
 
 <table>
   <tr>
-    <td width="43.5%" align="center"><a href="https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/collage-phone.jpg"><img src="https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/collage-phone.jpg" width="100%" alt="手机锁屏，54 张风景照与 2026 到 2027 的跨年数字"></a></td>
-    <td width="56.5%" align="center"><a href="https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/collage-wall.jpg"><img src="https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/collage-wall.jpg" width="100%" alt="年度照片墙，24 张照片从暖色的日出排到深蓝的星空"></a></td>
+    <td width="43.5%" align="center"><a href="docs/collage-phone.jpg"><img src="docs/collage-phone.jpg" width="100%" alt="手机锁屏，54 张风景照与 2026 到 2027 的跨年数字"></a></td>
+    <td width="56.5%" align="center"><a href="docs/collage-wall.jpg"><img src="docs/collage-wall.jpg" width="100%" alt="年度照片墙，24 张照片从暖色的日出排到深蓝的星空"></a></td>
   </tr>
   <tr>
     <td align="center"><strong>手机锁屏 · 9:16</strong><br>下移年份，留出时钟的位置。</td>
@@ -61,8 +61,8 @@
 
 <table>
   <tr>
-    <td width="50%" align="center"><a href="https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/collage-mountains.jpg"><img src="https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/collage-mountains.jpg" width="100%" alt="山野风光桌面壁纸，25 张风景照搭配典雅衬线体"></a></td>
-    <td width="50%" align="center"><a href="https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/collage-city.jpg"><img src="https://raw.githubusercontent.com/OsborneSun/annual-photo-collage/25f56e9133172c5db719117e732a52b83c9c9bd6/docs/collage-city.jpg" width="100%" alt="城市夜景桌面壁纸，15 张照片搭配白色手写年份"></a></td>
+    <td width="50%" align="center"><a href="docs/collage-mountains.jpg"><img src="docs/collage-mountains.jpg" width="100%" alt="山野风光桌面壁纸，25 张风景照搭配典雅衬线体"></a></td>
+    <td width="50%" align="center"><a href="docs/collage-city.jpg"><img src="docs/collage-city.jpg" width="100%" alt="城市夜景桌面壁纸，15 张照片搭配白色手写年份"></a></td>
   </tr>
   <tr>
     <td align="center"><strong>山野之间 · 16:9</strong><br>错落排版，配上典雅衬线体。</td>
@@ -103,13 +103,40 @@
 
 所有画布都可以导出 JPG。手机上一次处理很多大图时，可以分批添加，先试试 2K 或 4K。
 
-## 本地使用
+## 本地构建
 
-从仓库下载 [index.html](index.html)，用浏览器打开即可。页面里已经包含样式、带注释的代码、示例照片、字体和图片解码器。
+直接使用可以打开[在线版](https://osbornesun.github.io/annual-photo-collage/)，也可以[下载离线版](https://osbornesun.github.io/annual-photo-collage/annual-photo-collage.zip)。如果想修改网页，先下载仓库源码并安装 Node.js 20 或更高版本，在仓库根目录运行以下命令。
+
+```sh
+node build.cjs
+```
+
+构建无需安装 npm 依赖。用浏览器打开生成的 `index.html`，就能在本地预览。运行 `npm run export` 会把独立网页、使用说明和素材清单放进 `work/offline/`。
+
+页面模板、样式和交互代码在 [src](src)，示例照片、图标和解码器在 [assets](assets)，年份数字的矢量轮廓在 [models](models)。[docs](docs) 收录了使用说明、界面截图和拼图成品，[tools](tools) 提供导出、扫码和测试工具。
+
+## 部署到 GitHub Pages
+
+仓库带有[自动发布工作流](.github/workflows/pages.yml)。在自己的仓库中，打开 **Settings → Pages**，将发布来源设为 **GitHub Actions**。每次推送到 `main`，工作流都会从源码生成网页和离线包。也可以在 **Actions** 页面手动运行。
+
+<details>
+<summary>开发与测试</summary>
+
+```sh
+npm ci
+npx playwright install chromium
+npm run verify
+```
+
+测试覆盖自动排版、照片顺序、切换画幅、年份字体和 JPG 导出。电脑上已有 Chrome 或 Edge 时，可将环境变量 `COLLAGE_BROWSER` 设为 `chrome` 或 `msedge`，跳过 Chromium 下载。
+
+在可信的家庭网络里运行 `npm run phone`，可以用手机扫码打开电脑上构建的网页。详情见[使用说明](docs/使用说明.md#在手机上打开)。
+
+</details>
 
 ## 素材与第三方组件
 
-第三方字体、图标和图片解码器保留各自的许可声明。完整声明已内嵌在网页中，来源见[素材与组件清单](https://github.com/OsborneSun/annual-photo-collage/blob/25f56e9133172c5db719117e732a52b83c9c9bd6/ASSETS.md)。
+第三方字体、图标和图片解码器保留各自的许可声明。完整声明已内嵌在网页中，来源见[素材与组件清单](ASSETS.md)。
 
 ## 写在最后
 
