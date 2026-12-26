@@ -19,21 +19,20 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version: '22'
-      - name: 构建网页并检查照片顺序与排版
-        run: |
-          node build.cjs
-          node tests/layout.cjs
-          cmp index.html 年度照片拼图.html
+          fetch-depth: 0
 
-      # 发布目录只放网页、分享预览图和离线包。测试、开发工具与本地相册均不复制到站点。
-      - name: 准备网页和单文件离线版
+      # 成稿为独立网页。分享图和随包文档从已发布的固定版本读取。
+      - name: 准备站点与离线下载
+        env:
+          RESOURCES: 25f56e9133172c5db719117e732a52b83c9c9bd6
         run: |
+          set -euo pipefail
           mkdir -p _site/docs
           cp index.html _site/
-          cp docs/preview-editor.jpg _site/docs/
+          git show "$RESOURCES:docs/preview-editor.jpg" > _site/docs/preview-editor.jpg
+          git show "$RESOURCES:ASSETS.md" > ASSETS.md
+          git show "$RESOURCES:使用说明.md" | sed "s@archive/refs/heads/main.zip@archive/$RESOURCES.zip@g" > 使用说明.md
+          cp index.html 年度照片拼图.html
           python3 -m zipfile -c _site/annual-photo-collage.zip 年度照片拼图.html 使用说明.md ASSETS.md
           python3 -m zipfile -t _site/annual-photo-collage.zip
       - uses: actions/configure-pages@v5
