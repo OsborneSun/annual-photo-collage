@@ -27,9 +27,11 @@ jobs:
           RESOURCES: 25f56e9133172c5db719117e732a52b83c9c9bd6
         run: |
           set -euo pipefail
+          test -s index.html
           mkdir -p _site/docs
           cp index.html _site/
           git show "$RESOURCES:docs/preview-editor.jpg" > _site/docs/preview-editor.jpg
+          test -s _site/docs/preview-editor.jpg
           git show "$RESOURCES:ASSETS.md" > ASSETS.md
           git show "$RESOURCES:使用说明.md" | sed "s@archive/refs/heads/main.zip@archive/$RESOURCES.zip@g" > 使用说明.md
           cp index.html 年度照片拼图.html
