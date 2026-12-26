@@ -1,5 +1,9 @@
 const {chromium}=require('playwright')
 const path=require('node:path'),{pathToFileURL}=require('node:url')
+// 可选的文档截图来自离线编辑器，确保只展示项目内的示例图。
+const docs=process.argv.includes('--docs')
+const examples={desktop:'editor',mobile:'mobile','mobile-paper':'paper','mobile-yearPanel':'year'}
+if(docs) require('node:fs').mkdirSync('docs',{recursive:true})
 ;(async()=>{
  const b=await chromium.launch({channel:'chrome',headless:true})
  try{
@@ -12,7 +16,9 @@ const path=require('node:path'),{pathToFileURL}=require('node:url')
  const shot=async i=>{
  await p.waitForTimeout(150);
  console.log(i,await p.evaluate(()=>[document.body.scrollWidth,document.body.scrollHeight,...['stage','board','yearPanel','paper','workspace','poster','thumbs'].map(id=>{let el=document.getElementById(id);return [el.clientWidth,el.clientHeight,el.scrollWidth,el.scrollHeight].join(',')})]))
- await p.screenshot({path:'previews/'+i+'.png'})}
+ await p.screenshot({path:'previews/'+i+'.png'})
+ if(docs&&examples[i]) await p.screenshot({path:'docs/preview-'+examples[i]+'.jpg',quality:90})
+ }
  await shot(name);
  if(name==='mobile'||name==='landscape'){
  for(const id of ['paper','yearPanel','library']){await p.locator('[data-sheet='+id+']').click();await shot(name+'-'+id)}

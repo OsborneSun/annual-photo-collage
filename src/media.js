@@ -5,6 +5,7 @@
  * https://github.com/strukturag/libheif
  * Replace vendor/libheif-bundle.js and run node build.cjs to use a compatible build.
  */
+// 本地导入时保留原始文件或实况照片的静态主图。编辑用缩略图，导出时按目标尺寸重新解码。
 (() => {
   'use strict';
   const liveStills = new WeakSet();
@@ -25,7 +26,7 @@
     }
     for (const file of list) {
       if (videoFile(file)) {
-        // A Live Photo's companion MOV is not another photo, even if selected first.
+        // 先收集所有静态图，即使先选中配套的 MOV，同名实况照片也只计一张。
         const still = stills.get(base(file));
         if (still) {
           liveStills.add(still);
@@ -43,7 +44,7 @@
 
   function dimensions(w, h, limit) {
     if (!w || !h) throw new Error('文件没有可读取的图像');
-    // Limit the temporary canvas area as well as its longest side on mobile.
+    // 同时限制临时画布的总像素数和长边，避免移动设备上分配过多内存。
     const scale = Math.min(1, (limit || 420) / Math.max(w, h), Math.sqrt(16000000 / (w * h)));
     return [Math.max(1, Math.round(w * scale)), Math.max(1, Math.round(h * scale))];
   }
@@ -58,8 +59,8 @@
     });
   }
 
-  // LIVP and PVT exports may be ordinary ZIPs. Read only the directory and one
-  // still. No file-system extraction, recursive archives, movie or sidecar decoding.
+  // 部分 LIVP、PVT 文件采用 ZIP 封装。只读取目录和一张静态图，
+  // 不写入磁盘，也不递归解包或解码附带的视频。
   async function bundleStill(file) {
     const invalid = () => new Error('实况照片包无法读取，请选择其中的 JPEG 或 HEIC 原图');
     const view = async (pos, length) => new DataView(await readBuffer(file.slice(pos, pos + length)));
@@ -91,8 +92,7 @@
       }
       pos = next;
     }
-    // Prefer a matched pair over unrelated previews. Some apps use different
-    // stems for image and video, so the largest still is the second choice.
+    // 优先选择与视频同名的静态图。若导出工具分别命名，则取最大的静态图以避开缩略图。
     stills.sort((a,b) => movies.has(b.stem) - movies.has(a.stem) || b.bytes - a.bytes);
     const photo = stills[0], limit = 64 * 1024 * 1024;
     if (!photo || !photo.bytes || !photo.packed || photo.bytes > limit || photo.packed > limit ||
@@ -159,7 +159,7 @@
         img.onload = img.onerror = null;
         try {
           if (!success) throw new Error('浏览器无法读取该照片，请检查文件或将其另存为 JPEG');
-          // Safari and Chromium apply EXIF orientation to the image and its natural dimensions.
+          // Safari 和 Chromium 已按 EXIF 方向调整图像及其自然宽高，避免再次旋转。
           resolve(render(img, img.naturalWidth, img.naturalHeight, limit));
         } catch (error) { reject(error); }
         finally {
@@ -200,7 +200,7 @@
       video.playsInline = true;
       video.preload = 'auto';
       video.onloadedmetadata = () => {
-        // A tiny explicit seek also requests a frame from preload-limited mobile browsers.
+        // 部分手机浏览器限制预加载，主动跳转一小段时间以请求视频帧。
         if (video.duration > 0.01) video.currentTime = 0.001;
       };
       video.onloadeddata = video.onseeked = () => {
@@ -212,7 +212,7 @@
     });
   }
 
-  // Runs in a Blob worker. libheif, its WASM and the worker source are all in the HTML.
+  // 浏览器无法直接解码 HEIF 时，在独立的 Worker 中处理。脚本和 WASM 都已内嵌在网页中。
   function heifWorker() {
     const lib = libheif();
     const decoder = new lib.HeifDecoder();
@@ -224,7 +224,7 @@
         if (!image) throw new Error('无法读取 HEIF 主图');
         const pixels = image.get_width() * image.get_height();
         if (pixels > 64000000) throw new Error('HEIF 超过 6400 万像素，请先在相册中缩小');
-        // Read the interleaved buffer directly so a full-size RGBA canvas is never required.
+        // 直接从交错排列的像素缓冲区取样，省去一张原始尺寸的 RGBA 画布。
         decoded = await lib.heif_js_decode_image2(image.handle, lib.heif_colorspace.heif_colorspace_RGB,
           lib.heif_chroma.heif_chroma_interleaved_RGBA);
         if (!decoded || decoded.code) throw new Error('此 HEIF 编码无法解码，请另存为 JPEG');
@@ -236,8 +236,8 @@
         if (w === width && h === height) {
           for (let y = 0; y < h; y++) rgba.set(data.subarray(y * stride, y * stride + w * 4), y * w * 4);
         } else {
-          // Box filter with fractional edges for arbitrary export sizes. Premultiply alpha
-          // to prevent dark halos along transparent edges, and respect padded scanlines.
+          // 按像素覆盖面积和透明度加权，防止缩小后透明边缘发黑。
+          // 每行可能有填充字节，下一行起点按 stride 计算。
           const pixelArea = w * h / (width * height);
           for (let y = 0; y < height; y++) {
             const y0 = y * h / height, y1 = (y + 1) * h / height;
@@ -278,7 +278,7 @@
     worker = null;
   }
   function fallbackImage(file, limit) {
-    // Serialize even if callers import or export in parallel. One WASM heap per page.
+    // 解码请求排队执行，让同一页面内的多个任务共用一份 WASM 内存。
     const task = pending.then(() => new Promise((resolve, reject) => {
       clearTimeout(idle);
       if (!worker) {
@@ -327,7 +327,7 @@
     if (!file.size) throw new Error('文件为空，请先下载原图');
     const ext = suffix(file).toUpperCase();
     if (videoFile(file)) return {kind: ext, video: true, isLive: true};
-    // The selected image may have been transcoded by the OS, regardless of its suffix.
+    // 系统选择器可能已转码但保留原扩展名，优先检查文件头。
     const bytes = new Uint8Array(await readBuffer(file.slice(0, 65536)));
     const head = new TextDecoder('latin1').decode(bytes);
     const heif = /^ftyp(heic|heix|hevc|hevx|mif1|msf1|heim|heis|hevm|hevs)/.test(head.slice(4, 12));

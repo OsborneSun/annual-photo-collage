@@ -1,14 +1,14 @@
-// Each rectangle belongs to the item at the same index. Keep edges fractional
-// until painting, so the same layout can be used at preview and print size.
+// 自动排版返回的第 i 个矩形始终对应照片库中的第 i 张照片。
+// 坐标保留小数，到实际绘制时再取整，预览和不同分辨率的导出共用同一版面。
 (function (root) {
   'use strict';
 
   const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
   const sum = values => values.reduce((a, b) => a + b, 0);
-  // Equivalent cuts can differ by rounding when the export scale changes.
+  // 缩放可能引入微小的浮点误差，分数接近时保留先找到的分行方案。
   const EPS = 1e-10;
 
-  // A very large requested gutter must still leave room for every photo.
+  // 根据张数和画幅限制间距，确保每张照片都有可用空间。
   function safeGap(n, width, height, requested) {
     if (!(requested > 0) || n <= 1) return 0;
     let maxGap = 0;
@@ -19,8 +19,8 @@
     return Math.min(requested, maxGap * 0.65);
   }
 
-  // All cells in a grid row share a width. Distribute the remainder over
-  // several rows so there is no oversized final photo or empty trailing cell.
+  // 网格模式下同行等宽。张数不能整除行数时，把多出的照片分摊到多行，
+  // 避免最后一行只剩一张过宽的照片或出现空格。
   function grid(aspects, width, height, gap, minRows, maxRows, seed) {
     const n = aspects.length;
     const mean = sum(aspects.map(Math.log)) / n;
@@ -42,8 +42,8 @@
     return best;
   }
 
-  // Dynamic programming finds contiguous row breaks. For a given row, the
-  // height at which no cropping is needed is usableWidth / sum(aspectRatios).
+  // 动态规划只在连续照片之间选择换行点。扣除间距后的行宽除以照片宽高比之和，
+  // 就是该行无需裁剪的高度。用前缀和快速计算它与目标行高的偏差。
   function partition(prefix, width, gap, maxCols, targets) {
     const n = prefix.length - 1, rows = targets.length;
     const back = new Uint16Array((rows + 1) * (n + 1));
@@ -77,6 +77,7 @@
     return counts;
   }
 
+  // 限制过高和过矮的行，再按比例铺满画布。评分同时考虑裁剪程度和行高差异。
   function fitRows(prefix, counts, width, usable, gap) {
     const avg = usable / counts.length;
     let start = 0;
@@ -100,21 +101,19 @@
     const n = aspects.length;
     const prefix = [0];
     for (const a of aspects) prefix.push(prefix[prefix.length - 1] + a);
-    // Estimate the row count by solving for rows of equal height, including
-    // gutters. Search both sides of that estimate, then score the actual crop.
+    // 先按等高行和指定间距估算行数，再比较附近几种行数的排版效果。
     const b = (n - prefix[n]) * gap / (2 * (width + gap));
     const ideal = clamp(b + Math.sqrt(b * b + prefix[n] * (height + gap) / (width + gap)), minRows, maxRows);
     let best;
     for (let r = Math.max(minRows, Math.floor(ideal) - 2); r <= Math.min(maxRows, Math.ceil(ideal) + 2); r++) {
       const usable = height - gap * (r - 1);
-      // With a seed, vary the preferred heights while retaining the order.
+      // 「换一版」用 seed 改变目标行高，照片的先后顺序不变。
       const targets = Array.from({ length: r }, (_, i) =>
         seed ? 1 + 0.23 * Math.sin(seed * 73.15 + i * 10.37 + r) : 1);
       const factor = usable / sum(targets);
       const counts = partition(prefix, width, gap, maxCols, targets.map(t => t * factor));
       let choice = fitRows(prefix, counts, width, usable, gap);
-      // A balanced partition may clip every image after fitting to height.
-      // Try nudging each boundary by one image before accepting that crop.
+      // 初次排版时尝试把相邻行的分界前后移动一张，减少铺满画布后的裁剪。
       if (!seed && Math.abs(ideal - r) < 1.5) {
         for (let i = 1; i < r; i++) {
           const current = choice.counts;
@@ -145,9 +144,8 @@
     const best = solve(minRows, maxRows);
     if (!previous || previous.length !== aspects.length || minRows === maxRows) return best;
 
-    // A different seed can yield identical breaks, especially in even grids.
-    // In that case use the better-fitting adjacent row count, keeping every
-    // photo at its original index. Only the explicit layout switch passes previous.
+    // 仅「换一版」传入上一版矩形。若新旧分行相同（常见于均匀网格），
+    // 试着增减一行，保留评分更好的可行方案。
     const counts = [];
     for (const box of previous) {
       if (box.x === 0) counts.push(0);
@@ -168,8 +166,7 @@
     const gridMode = opts.mode === 'grid';
     const seed = Number(opts.seed) >>> 0;
     const aspects = items.map(({ w, h }) => w > 0 && h > 0 ? clamp(w / h, 0.4, 2.5) : 1);
-    // Keep the library's reading order, even on tall canvases. The optimizer
-    // can change row breaks and heights, but never switch to filling columns.
+    // 所有画幅都按从左到右、从上到下的顺序填充，9:16 等竖幅也逐行排满。
     const { counts, heights } = plan(aspects, width, height, gap, gridMode, seed, opts.previous);
     const boxes = [];
     let y = 0;

@@ -1,9 +1,7 @@
-// Geometric display numerals. Master units refer to a 245-unit cap height.
-// The same outlines are used for the font picker, preview, and JPEG tiles.
+// 年份数字统一按 245 个单位的字高排版，字体选择器、预览和 JPG 分块绘制共用同一套轮廓。
 (() => {
   'use strict';
-  // Use a common height for every outline. The central line bisects the
-  // gap between the last two digits, including at decade boundaries.
+  // 跨年时，主数字的水平中线平分上下两组尾数之间的空隙。
   const H=245, rowGap=17, step=H+rowGap, referenceWidth=800;
   const numeral=(w,d)=>({w,h:H,d});
   const round={
@@ -23,7 +21,7 @@
   };
   const faces=[round,...JSON.parse(document.getElementById('serifs').textContent)];
   for (const face of faces) {
-    // Preserving the winding of the original font keeps overlapping strokes solid.
+    // 保留导入字体原有的轮廓绕向，避免交叠的笔画出现空洞。
     face.rule=face===round?'evenodd':'nonzero';
     for (const g of face.digits) {
       g.path=new Path2D(g.d);
@@ -31,8 +29,8 @@
     }
   }
   const next=y=>String((Number(y)+1)%10000).padStart(4,'0');
-  // The unchanging digits sit on one line. Stack only the digits that roll
-  // over, including both final digits in 2029 / 2030 and all four in 1999 / 2000.
+  // 跨年时共用开头相同的数字，从首个变化的位置开始分上下两排。
+  // 例如 2029 到 2030 共用「20」，而 1999 到 2000 需要将四位数字全部分排。
   function composition(opts) {
     const face=faces.find(f=>f.id===opts.typeface)||round;
     const upcoming=next(opts.year);
@@ -69,8 +67,7 @@
   function draw(ctx,opts,{w,h}) {
     if (!opts.visible||!opts.opacity) return;
     const {digits,width,height,rule}=composition(opts);
-    // Font switches must not move the top or bottom of the mark. Preserve
-    // condensed forms and constrain wide faces independently of cap height.
+    // 先按画布确定统一字高。窄体保留原比例，过宽的字体仅横向收窄，切换时上下边界不变。
     const sy=Math.min(w/referenceWidth,h/height)*opts.size/100;
     const sx=sy*Math.min(1,referenceWidth/width);
     ctx.save();
@@ -81,10 +78,10 @@
       ctx.save();
       ctx.translate(x,y);
       ctx.scale(H/g.h,H/g.h);
-      // Only opacity varies at the two outer edges. The pigment stays pure white.
+      // 白色保持不变，只在上排顶部和下排底部减小不透明度。
       if (opts.feather && edge) {
-        // Canvas samples gradients in the path's local coordinates. Each
-        // outline has its own native height, even within a single font.
+        // 同款字体的各个数字也可能有不同的原始高度。用各自的局部坐标计算渐变，
+        // 让上、下两排从外缘向内的淡出范围都占字高的 38%。
         const span=g.h*.38;
         const white=ctx.createLinearGradient(0,edge<0?0:g.h,0,edge<0?span:g.h-span);
         white.addColorStop(0,'rgba(255,255,255,0)');

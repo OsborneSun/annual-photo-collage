@@ -7,6 +7,14 @@
 <meta name="color-scheme" content="light">
 <meta name="referrer" content="no-referrer">
 <title>年度照片拼图</title>
+<meta name="description" content="把一年的照片拼成一张海报。最多 100 张，支持逐行排版、九款年份字体与最高 6K JPG 导出。照片在浏览器本地处理。">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:title" content="年度照片拼图 · Annual Photo Collage">
+<meta property="og:description" content="从第一张照片排到年末，给这一年留一张海报。可在手机或电脑上直接制作，无需上传照片。">
+<meta property="og:image" content="https://osbornesun.github.io/annual-photo-collage/docs/preview-editor.jpg">
+<meta property="og:image:alt" content="年度照片拼图编辑器与 2026 跨年海报示例">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23136EE5'/%3E%3Cpath d='M5 23l8-11 6 8 4-5 5 8z' fill='white'/%3E%3Ccircle cx='21' cy='9' r='3' fill='white'/%3E%3C/svg%3E">
 <style>@@styles@@</style>
 </head>
@@ -173,6 +181,7 @@
   <p id="savedInfo"></p><p>可长按图片保存，或使用下方按钮。</p>
   <footer><button class="outline" id="share"><i data-i="Share2"></i>分享</button><a class="primary" id="download" download><i data-i="Download"></i>保存 JPG</a></footer>
 </dialog>
+<!-- 构建时嵌入示例、数字轮廓和本地解码器，下载单个 HTML 即可离线编辑。 -->
 <template id="imageSource"><img alt="" src="@@sample@@"></template>
 <script type="application/json" id="serifs">@@serifs@@</script>
 <script type="text/plain" id="licences">@@licences@@</script>

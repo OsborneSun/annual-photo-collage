@@ -108,5 +108,9 @@ const {pathToFileURL}=require('node:url'),assert=require('node:assert/strict');
       span{font:13px Arial,"Microsoft YaHei";color:#58718e}
     </style><main>`+samples.map(f=>'<article><img src="'+f.source+'"><footer>'+f.label+'<span>'+(f.name===f.label?'默认':f.name)+'</span></footer></article>').join('')+'</main>');
     await contact.locator('main').screenshot({path:'previews/九款年份字体.png'});
+    if(process.argv.includes('--docs')){
+      fs.mkdirSync('docs',{recursive:true});
+      await contact.locator('main').screenshot({path:'docs/preview-fonts.jpg',quality:92});
+    }
   } finally {await browser.close()}
 })().catch(err=>{console.error(err);process.exitCode=1});

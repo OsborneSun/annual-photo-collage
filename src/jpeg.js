@@ -1,5 +1,4 @@
-// Browser JPEG export. Large posters use a single 4:4:4 JPEG stream encoded
-// in horizontal bands, so no canvas or raw pixel array needs to hold 6K × 6K.
+// 大画布按水平条带依次写入同一个 4:4:4 JPEG 数据流，避免一次分配整张 6K 拼图的像素内存。
 (() => {
   'use strict';
   const MIME = 'image/jpeg';
@@ -12,15 +11,16 @@
       canvas.width = w;
       canvas.height = h;
       const ctx = canvas.getContext('2d', {alpha: false, willReadFrequently: read});
-      // Some browsers return a context even when no backing store was allocated.
+      // 部分浏览器即使分配像素内存失败也会返回绘图上下文，因此读写右下角像素确认可用。
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(w - 1, h - 1, 1, 1);
       if (ctx.getImageData(w - 1, h - 1, 1, 1).data[0] === 255) return ctx;
-    } catch (_) { /* Retry on a smaller surface. */ }
+    } catch (_) { /* 交给调用方缩小画布后重试。 */ }
     canvas.width = 0;
     return null;
   }
 
+  // 将当前分块左上角映射到临时画布原点，调用方始终按整张拼图的坐标绘制。
   async function draw(ctx, render, x, y, w, h) {
     ctx.save();
     try {
@@ -76,7 +76,7 @@
   const gain = quant.map(table => Float64Array.from(table, (q, i) =>
     1 / (8 * q * scale[i >> 3] * scale[i & 7])));
 
-  // One pair of canonical Huffman tables shared by all three components.
+  // 亮度和两个色度分量共用一对规范哈夫曼码表。
   function codes(id, counts, symbols) {
     const bits = new Uint16Array(256), sizes = new Uint8Array(256);
     let code = 0, k = 0;
@@ -105,7 +105,7 @@
   }
   const ac = codes(16, [0,2,1,3,3,2,4,3,5,5,4,4,0,0,1,125], acSymbols);
 
-  // Arai–Agui–Nakajima scaled DCT. Normalization is folded into gain above.
+  // 使用 Arai–Agui–Nakajima 快速离散余弦变换，归一化系数已计入上方的 gain。
   function dct(v, i, s) {
     const a = v[i] + v[i + 7*s], b = v[i+s] + v[i + 6*s];
     const c = v[i + 2*s] + v[i + 5*s], d = v[i + 3*s] + v[i + 4*s];
@@ -223,8 +223,8 @@
     const target = Math.max(8, Math.floor(3 * 1024 * 1024 / (w * 8)) * 8);
     let band = target, cols = w;
     let ctx;
-    // Older mobile engines cap each canvas side as well as its total area.
-    // If necessary, stitch a pair of narrow tiles in RAM before feeding the DCT.
+    // 一些移动浏览器同时限制画布边长和面积。必要时将条带拆成窄块，
+    // 先在内存中按行拼齐，再送入编码器。
     while (true) {
       ctx = surface(cols, Math.min(h, band), true);
       if (ctx) break;
@@ -247,8 +247,7 @@
             joined.set(tile.subarray(4 * span * row, 4 * span * (row + 1)), 4 * (w * row + x));
           }
         }
-        // Read just 32 lines at once. Bands and reads are MCU-aligned (8px)
-        // except the final partial rows, which are padded by edge replication.
+        // 每次最多读 32 行以对齐 8 像素高的编码单元，末尾不足 8 行时复制边缘像素补齐。
         for (let i = 0; i < rows; i += 32) {
           if (ctx.isContextLost && ctx.isContextLost()) throw new Error('画布内存不足，请选择较低分辨率重试。');
           const n = Math.min(32, rows - i);
@@ -273,6 +272,7 @@
       throw new Error('导出尺寸无效。');
     }
     progress(0);
+    // 小画布优先使用浏览器原生编码。超过预算或原生编码失败时改用分带编码。
     const mobile = matchMedia('(pointer: coarse)').matches || navigator.deviceMemory <= 4;
     const limit = (mobile ? 8 : 16) * 1024 * 1024;
     let blob = null;

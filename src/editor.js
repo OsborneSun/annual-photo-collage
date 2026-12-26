@@ -1,3 +1,4 @@
+// 编辑器负责照片库、交互和撤销记录。排版、绘制和文件解码分别交给独立模块。
 (() => {
   'use strict';
   const $=id=>document.getElementById(id);
@@ -44,7 +45,7 @@
     if (old===s) return;
     past.push(old);
     future=[];
-    // Bound undo memory even after repeatedly replacing the entire library.
+    // 多次替换整组照片时，历史记录仍会持有旧图。按缩略图去重后限制总量和撤销步数。
     const ids=new Set(s.photos.map(p=>p.thumb));
     for (let i=past.length-1;i>=0;i--) {
       for (const p of past[i].photos) if (!p.sample) ids.add(p.thumb);
@@ -56,6 +57,7 @@
     const slots=Poster.boxes({...state,slots:null});
     return {...state,slots};
   }
+  // 只在版面需要重算时传入 layout=true。调整年份等操作应保留手动修改过的格子。
   function change(patch,layout=false) {
     const previous=s;
     s={...s,...patch};
@@ -142,8 +144,7 @@
     $('thumbs').replaceChildren(fragment);
     improvePreview();
   }
-  // Few-image layouts need larger previews, but a 100-photo layout should only
-  // retain thumbnails. Never keep a second full-resolution photo library.
+  // 照片较少时按需提高预览清晰度。超过 10 张就释放大预览，只保留文件和缩略图。
   async function improvePreview() {
     if (loadingPreviews) return;
     loadingPreviews=true;
@@ -170,7 +171,7 @@
           previews.set(next.thumb,src);repaint();
           if ($('cropDialog').open) drawCrop();
           if ($('previewDialog').open) fullView();
-        } catch (_) { /* Retain the small preview when a source cannot be reopened. */ }
+        } catch (_) { /* 原图暂时无法读取时，继续显示缩略图。 */ }
       }
     } finally {loadingPreviews=false}
   }
@@ -231,6 +232,7 @@
     if (wasManual && s.photos.length>1) change({},true);
     else if (!wasManual && s.photos.length>1) options({seed:s.opts.seed+1},true);
   };
+  // 「换一版」只提交排版种子和新矩形，沿用原照片数组及每张照片的取景参数。
   $('shuffle').onclick=()=>{
     const opts={...s.opts,seed:s.opts.seed+1};
     const slots=Poster.boxes({photos:s.photos,opts},s.slots);
@@ -322,6 +324,7 @@
   }
   all('.upload').forEach(b=>b.onclick=()=>selectFiles());
   $('files').onchange=e=>importFiles(e.target.files,replaceIndex);
+  // 按文件选择器返回的顺序逐个解码，整批处理后一次性更新编辑状态，方便中途取消。
   async function importFiles(list,index=-1) {
     if (busy || !list.length) return;
     const {files,paired,unsupported}=PhotoMedia.pairFiles(list);
@@ -378,7 +381,7 @@
     active=-1;change({photos});
   }
 
-  // File drops and in-library photo swaps use different data transfer types.
+  // 用拖放数据的类型区分外部文件导入和照片库内部换位。
   let dragged=-1,leaving;
   const fromThumb=e=>e.target.closest('.thumb');
   const isFile=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
@@ -424,6 +427,7 @@
   window.addEventListener('paste',e=>{
     if (!document.querySelector('dialog[open]') && e.clipboardData?.files.length) importFiles(e.clipboardData.files);
   });
+  // 将指针在屏幕上的位置换算到排版坐标，缩放预览后仍可准确选中格子。
   function coords(e) {
     const r=$('poster').getBoundingClientRect(),base=dims(s.opts.ratio);
     return {x:(e.clientX-r.left)/r.width*base.w,y:(e.clientY-r.top)/r.height*base.h};
@@ -468,8 +472,7 @@
   $('replace').onclick=()=>selectFiles(active);
   $('remove').onclick=()=>removePhoto(active);
 
-  // Collect all adjoining tiles across the same continuous separator. At a
-  // T-junction the separator must move as a whole to keep the mosaic closed.
+  // 找出同一条连续分隔线两侧的所有格子。遇到 T 形交界时一起移动边界，防止留缝或重叠。
   function boundary(index,axis,trailing) {
     const dim=axis==='x'?'w':'h',cross=axis==='x'?'y':'x',span=axis==='x'?'h':'w';
     const r=s.slots[index],gap=s.opts.gap;

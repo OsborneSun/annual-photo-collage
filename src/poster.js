@@ -1,4 +1,4 @@
-// Use a resolution-independent coordinate system. The shorter edge is always 1080.
+// 预览与导出共用绘制逻辑。排版时用短边为 1080 的逻辑画布，绘制时再映射到目标像素。
 (() => {
   'use strict';
   const clamp = (n,a,b) => Math.min(b,Math.max(a,n));
@@ -20,13 +20,14 @@
     return MosaicLayout.arrange(photos.map(p => p.rotation % 2 ? {w:p.h,h:p.w} : p), w, h,
       {mode:opts.pattern,gap:opts.gap,seed:opts.seed,previous});
   }
+  // 先对两端坐标取整，再相减得到宽高，让相邻矩形共用同一条像素边界。
   function project(r,base,output) {
     const sx = output.w/base.w, sy = output.h/base.h;
     const x = Math.round(r.x*sx), y = Math.round(r.y*sy);
     return {x,y,w:Math.round((r.x+r.w)*sx)-x,h:Math.round((r.y+r.h)*sy)-y};
   }
-  // Sample rectangles are taken from the provided reference sheet. Where a digit
-  // obscures a source frame, sample only the photograph outside the lettering.
+  // 从内嵌示例图裁出各张缩略图。遇到原图中的年份时，取样范围避开已有字形，
+  // 让编辑器能独立更换年份和字体。
   async function samples() {
     const sheet = new Image();
     sheet.src = document.querySelector('#imageSource').content.querySelector('img').src;
@@ -56,7 +57,7 @@
     add(210,750,292,142,260,750,75,142);
     add(502,750,163,142,503,750,75,142);
     add(665,750,157,142,746,750,76,142);
-    // Use the green lake instead of the snowbank behind the white numeral.
+    // 从绿色湖面取样，避开白色数字后的雪地。
     add(822,750,258,142,869,834,74,51);
     add(0,892,105,70,0,892,91,70);
     add(105,892,209,141,105,932,209,101);
@@ -71,6 +72,8 @@
     row(1487,1620,[0,197,397,593,797,993,1080]);
     return {photos,slots};
   }
+  // 先确定旋转后的宽高，再计算完整显示或铺满所需的缩放。
+  // u、v 是水平和垂直偏移占可移动距离的比例，换用高清原图时仍保留相同取景。
   function fit(photo,r,source=photo.thumb) {
     const odd = photo.rotation % 2;
     const w = odd ? source.height : source.width;
@@ -109,6 +112,8 @@
   async function jpeg(state,size,progress,cancel) {
     const base=dims(state.opts.ratio);
     const cells=boxes(state).map(r=>project(r,base,size));
+    // 分带导出时，同一张照片可能跨越多个区域。按解码后的像素数控制缓存，
+    // 绘完照片所在的最后一个区域即可释放，减少大图同时驻留的数量。
     const cache=new Map();
     let used=0,done=0,highest=0;
     const budget=window.navigator.maxTouchPoints>1?5000000:13500000;

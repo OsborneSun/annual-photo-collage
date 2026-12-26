@@ -1,0 +1,56 @@
+name: Deploy Annual Photo Collage to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+      - name: 构建网页并检查照片顺序与排版
+        run: |
+          node build.cjs
+          node tests/layout.cjs
+          cmp index.html 年度照片拼图.html
+
+      # 发布目录只放网页、分享预览图和离线包。测试、开发工具与本地相册均不复制到站点。
+      - name: 准备网页和单文件离线版
+        run: |
+          mkdir -p _site/docs
+          cp index.html _site/
+          cp docs/preview-editor.jpg _site/docs/
+          python3 -m zipfile -c _site/annual-photo-collage.zip 年度照片拼图.html 使用说明.md ASSETS.md
+          python3 -m zipfile -t _site/annual-photo-collage.zip
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
