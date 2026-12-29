@@ -1,0 +1,19 @@
+#customText{font-family:Inter,"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC",var(--emoji-font)}
+#emojiQuick,#emojiGrid,#emojiGroups{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px}
+#emojiQuick{grid-template-columns:repeat(5,minmax(0,1fr)) 46px;gap:2px;margin-top:6px}
+#emojiQuick [data-emoji],#emojiGrid [data-emoji]{font:normal 21px/1 var(--emoji-font);height:36px}
+#emojiMore{color:var(--accent-ink);background:var(--tint);font-size:13px}
+#emojiDialog{padding:16px;overflow:auto}
+#emojiHeading{margin:0 0 12px}
+#emojiClose{margin-left:auto;color:var(--muted)}
+#emojiGroups{grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:12px;background:#eff4fa;border-radius:10px;padding:4px}
+#emojiGroups button{height:34px;color:var(--muted);font-size:13px}
+#emojiGroups button[aria-pressed=true]{color:var(--accent-ink);background:white;box-shadow:0 1px 4px #17395719;font-weight:600}
+#emojiGrid [data-emoji]{height:44px;font-size:25px}
+@media (max-width:360px){#emojiGrid{gap:2px}#emojiDialog{padding:12px}}
+@media (max-height:410px){
+  #emojiHeading,#emojiGroups{margin-bottom:6px}
+  #emojiDialog{padding:10px}
+  #emojiGrid [data-emoji]{height:36px;font-size:22px}
+}
+@media (max-height:410px) and (min-width:408px){#emojiGroups{grid-template-columns:repeat(6,minmax(0,1fr))}}

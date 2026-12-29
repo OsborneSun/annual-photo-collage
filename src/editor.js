@@ -24,6 +24,17 @@
     $('typeface').appendChild(b);
     return b;
   });
+  const textButtons=YearMark.textFaces.map(face=>{
+    const b=document.createElement('button');
+    b.textContent=face.label;
+    b.style.font=face.font(17);
+    b.dataset.textFont=face.id;
+    b.onclick=()=>{if (s.opts.textFont!==face.id) options({textFont:face.id})};
+    $('textFonts').appendChild(b);
+    return b;
+  });
+  const titleInput=$('customText');
+  let titleAreas=[],typing=false;
   let sample, s={photos:[],opts:{...defaults},slots:[],sample:false,name:'我的年度回忆'};
   const previews=new Map();
   let loadingPreviews=false;
@@ -59,6 +70,7 @@
   }
   // 只在版面需要重算时传入 layout=true。调整年份等操作应保留手动修改过的格子。
   function change(patch,layout=false) {
+    typing=false;
     const previous=s;
     s={...s,...patch};
     if (layout) s=relayout(s);
@@ -71,7 +83,7 @@
   }
   function restore(from,to) {
     if (!from.length || busy) return;
-    editStart=null;active=-1;
+    editStart=null;active=-1;typing=false;
     to.push(s);s=from.pop();zoom=100;
     library();sync();repaint();
   }
@@ -91,7 +103,7 @@
     document.title=s.name==='我的年度回忆'?'年度照片拼图':'年度照片拼图 · '+s.name;
     $('count').textContent=n;
     $('libTitle').textContent=s.sample?'示例照片':n?'我的照片':'暂无照片';
-    all('.upload').forEach(b=>b.title=(s.sample?'添加后自动替换示例。':'')+'可选择 JPG、PNG、HEIC 和实况照片等。');
+    all('.upload').forEach(b=>b.title=(s.sample?'添加后自动替换示例。':'')+'可选择普通照片、实况照片、动图和短视频。');
     hide('libEmpty',n);hide('blank',n);hide('gapColor',!o.gap&&!s.photos.some(p=>p.contain));
     $('gapColor').firstElementChild.textContent=o.gap?'间距颜色':'背景颜色';
     $('shuffle').disabled=n<2;
@@ -107,9 +119,16 @@
     }
     $('visibility').setAttribute('aria-checked',String(o.visible));
     hide('yearOptions',!o.visible);
+    hide('yearFields',o.customMode);hide('yearFonts',o.customMode);
+    hide('textFields',!o.customMode);
+    pressed($('customMode'),o.customMode);
+    const title=o.customText??o.year;
+    if (titleInput.value!==title) titleInput.value=title;
+    textButtons.forEach(b=>pressed(b,b.dataset.textFont===o.textFont));
     $('year').value=o.year;
     $('nextYear').textContent=o.crossYear?'→ '+YearMark.next(o.year):'';
-    pressed($('crossYear'),o.crossYear);pressed($('singleYear'),!o.crossYear);
+    pressed($('crossYear'),!o.customMode&&o.crossYear);
+    pressed($('singleYear'),!o.customMode&&!o.crossYear);
     hide('featherRow',!o.crossYear);$('feather').checked=o.feather;
     fontButtons.forEach((btn,i)=>{
       pressed(btn,btn.dataset.face===o.typeface);
@@ -136,8 +155,8 @@
       button.draggable=true;
       p.thumb.style.transform='rotate('+(p.rotation*90)+'deg)';
       button.appendChild(p.thumb);
-      if (p.isLive) {
-        const tag=document.createElement('em');tag.textContent='实况';button.appendChild(tag);
+      if (p.motion) {
+        const tag=document.createElement('em');tag.textContent=p.motion.kind==='image'?'动图':p.video?'视频':'实况';button.appendChild(tag);
       }
       fragment.appendChild(button);
     });
@@ -189,7 +208,7 @@
       $('board').style.width=base.w*k+'px';
       $('board').style.height=base.h*k+'px';
       const long=Math.min(3000,Math.max(1,Math.ceil(Math.max(base.w,base.h)*k*Math.max(1.65,devicePixelRatio))));
-      Poster.paint($('poster'),s,dims(s.opts.ratio,long),s.slots,previews);
+      titleAreas=Poster.paint($('poster'),s,dims(s.opts.ratio,long),s.slots,previews);
       highlight();
     });
   }
@@ -247,8 +266,47 @@
     if (b.dataset.pattern!==s.opts.pattern) options({pattern:b.dataset.pattern},true);
   });
   $('visibility').onclick=()=>options({visible:!s.opts.visible});
-  $('crossYear').onclick=()=>{if (!s.opts.crossYear) options({crossYear:true})};
-  $('singleYear').onclick=()=>{if (s.opts.crossYear) options({crossYear:false})};
+  $('crossYear').onclick=()=>{if (s.opts.customMode||!s.opts.crossYear) options({customMode:false,crossYear:true})};
+  $('singleYear').onclick=()=>{if (s.opts.customMode||s.opts.crossYear) options({customMode:false,crossYear:false})};
+  function editTitle() {
+    if (mobile.matches) sheet('yearPanel');
+    if (!s.opts.customMode) options({customMode:true,customText:s.opts.customText??s.opts.year});
+    titleInput.focus({preventScroll:true});
+    titleInput.select();
+    titleInput.scrollIntoView({block:'nearest'});
+  }
+  $('customMode').onclick=editTitle;
+  initEmojiPicker(titleInput,symbol=>{
+    const start=titleInput.selectionStart,end=titleInput.selectionEnd;
+    titleInput.focus({preventScroll:true});
+    titleInput.setRangeText(symbol,start,end,'end');
+    typing=false;
+    titleInput.dispatchEvent(new Event('input',{bubbles:true}));
+    typing=false;
+  });
+  TitleEmoji.ready.then(()=>{
+    if (!s.opts.customMode) return;
+    repaint();
+    if ($('previewDialog').open) fullView();
+    if ($('exportDialog').open) Poster.paint($('miniature'),s,dims(s.opts.ratio,200));
+  });
+  // 连续输入合并为一次撤销。只重绘画布，避免覆盖输入法组合文字或改变光标位置。
+  titleInput.oninput=()=>{
+    if (titleInput.value===s.opts.customText) return;
+    const previous=s;
+    s={...s,opts:{...s.opts,customText:titleInput.value}};
+    if (!typing) remember(previous);
+    typing=true;
+    repaint();
+  };
+  titleInput.onblur=()=>{typing=false};
+  titleInput.onkeydown=e=>{
+    if (e.isComposing) return;
+    if (e.key==='Escape'||(e.key==='Enter'&&(e.ctrlKey||e.metaKey))) {
+      e.preventDefault();titleInput.blur();
+      if (mobile.matches) sheet();
+    }
+  };
   $('feather').onchange=e=>options({feather:e.target.checked});
   fontButtons.forEach(b=>b.onclick=()=>{
     if (b.dataset.face!==s.opts.typeface) options({typeface:b.dataset.face});
@@ -320,14 +378,14 @@
   function selectFiles(i=-1) {
     if (i<0 && !s.sample && s.photos.length>=100) return notice('已达到 100 张上限，可删除或替换照片');
     replaceIndex=i;
-    $('files').multiple=i<0;$('files').value='';$('files').click();
+    $('files').multiple=true;$('files').value='';$('files').click();
   }
   all('.upload').forEach(b=>b.onclick=()=>selectFiles());
   $('files').onchange=e=>importFiles(e.target.files,replaceIndex);
   // 按文件选择器返回的顺序逐个解码，整批处理后一次性更新编辑状态，方便中途取消。
   async function importFiles(list,index=-1) {
     if (busy || !list.length) return;
-    const {files,paired,unsupported}=PhotoMedia.pairFiles(list);
+    const {files,unsupported}=PhotoMedia.pairFiles(list);
     const replace=index>=0;
     const room=replace?1:s.sample?100:100-s.photos.length;
     if (!room) return notice('最多添加 100 张照片，请先删除部分照片');
@@ -352,7 +410,8 @@
       sheet();active=-1;zoom=100;
       change({photos,sample:false},!replace);
       const msg=[replace?'照片已替换':'已添加 '+imported.length+' 张照片'];
-      if (paired) msg.push(paired+' 组实况已取主图');
+      const moving=imported.filter(p=>p.motion).length;
+      if (moving) msg.push('识别到 '+moving+' 张动态照片');
       if (skipped) msg.push('已达上限，跳过 '+skipped+' 张');
       if (failed) msg.push(failed+' 个文件无法读取');
       notice(msg.join(' · '),failed||skipped?5200:2300);
@@ -425,7 +484,7 @@
   });
   window.addEventListener('dragend',clearDrag);
   window.addEventListener('paste',e=>{
-    if (!document.querySelector('dialog[open]') && e.clipboardData?.files.length) importFiles(e.clipboardData.files);
+    if (e.target!==titleInput&&!document.querySelector('dialog[open]') && e.clipboardData?.files.length) importFiles(e.clipboardData.files);
   });
   // 将指针在屏幕上的位置换算到排版坐标，缩放预览后仍可准确选中格子。
   function coords(e) {
@@ -436,6 +495,12 @@
     const {x,y}=coords(e);
     return s.slots.findIndex(r=>x>=r.x && x<r.x+r.w && y>=r.y && y<r.y+r.h);
   }
+  function onTitle(e) {
+    if (manual||!titleAreas.length) return false;
+    const c=$('poster'),r=c.getBoundingClientRect();
+    const x=(e.clientX-r.left)*c.width/r.width,y=(e.clientY-r.top)*c.height/r.height;
+    return titleAreas.some(a=>x>=a.x&&x<=a.x+a.w&&y>=a.y&&y<=a.y+a.h);
+  }
   function choose(i) {
     if (i<0) {active=-1;highlight();return}
     if (active===i) openCrop(i);
@@ -445,12 +510,20 @@
   let pointer=null;
   $('poster').onpointerdown=e=>{
     if (!e.isPrimary || e.button!==0 || !s.photos.length) return;
-    if (document.body.classList.contains('sheet')) {sheet();return}
-    const index=hit(e); if(index===-1) return;
-    pointer={id:e.pointerId,index,x:e.clientX,y:e.clientY,moved:false};
+    const title=onTitle(e);
+    if (!title&&document.body.classList.contains('sheet')) {sheet();return}
+    // 触屏点按后合成的鼠标按下事件会让刚聚焦的输入框失焦。
+    if (title) e.preventDefault();
+    const index=hit(e); if(index===-1&&!title) return;
+    pointer={id:e.pointerId,index,title,x:e.clientX,y:e.clientY,moved:false};
     $('poster').setPointerCapture(e.pointerId);
   };
   $('poster').onpointermove=e=>{
+    if (!pointer&&e.pointerType==='mouse') {
+      const title=onTitle(e);
+      $('poster').style.cursor=title?'text':'';
+      $('poster').title=title?'点击编辑文字':'';
+    }
     if (!pointer || pointer.id!==e.pointerId) return;
     if (Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)>6) pointer.moved=true;
     if (!pointer.moved || !manual) return;
@@ -459,8 +532,9 @@
   };
   $('poster').onpointerup=e=>{
     if (!pointer || pointer.id!==e.pointerId) return;
-    const {index,moved}=pointer;
+    const {index,moved,title}=pointer;
     pointer=null;mark('targetBox',-1);
+    if (title&&!moved&&onTitle(e)) {editTitle();return}
     if (manual) {
       if (moved) exchange(index,hit(e));
       else choose(index);
@@ -605,59 +679,143 @@
   $('preview').onclick=()=>{fullView();$('previewDialog').showModal()};
   $('previewDialog').onclick=()=>$('previewDialog').close();
   $('previewDialog').onclose=()=>{$('fullCanvas').width=0};
+  const formats={live:'动态照片',jpg:'JPG',mp4:'MP4',gif:'GIF'};
+  let format='jpg',movieSide=1080,gifSide=720,savedFile,videoURL='';
+  const photoOutput=()=>format==='live'||format==='jpg';
+  function motionSize(side) {
+    const {w,h}=dims(s.opts.ratio,side);
+    return {w:w+w%2,h:h+h%2};
+  }
+  function exportSize() {
+    return photoOutput()?dims(s.opts.ratio,res*1024):motionSize(format==='gif'?gifSide:movieSide);
+  }
   function resolutions() {
-    $('resolutions').innerHTML=[1,2,4,6].map(n=>{
-      const {w,h}=dims(s.opts.ratio,n*1024);
-      return '<button data-res="'+n+'" aria-pressed="'+(n===res)+'">'+n+'K<small>'+w+' × '+h+' px</small></button>';
+    const still=photoOutput(),gif=format==='gif';
+    const selected=still?res:gif?gifSide:movieSide;
+    const sizes=still?[1,2,4,6]:gif?[720,960]:[1080,1920];
+    $('resolutionLabel').textContent=format==='live'?'封面分辨率':'选择分辨率';
+    $('resolutions').innerHTML=sizes.map(n=>{
+      const {w,h}=still?dims(s.opts.ratio,n*1024):motionSize(n);
+      const label=still?n+'K':n===sizes[0]?'标准':'高清';
+      return '<button data-res="'+n+'" aria-pressed="'+(n===selected)+'">'+label+'<small>'+w+' × '+h+' px</small></button>';
     }).join('');
     all('[data-res]').forEach(b=>b.onclick=()=>{
-      res=+b.dataset.res;all('[data-res]').forEach(x=>pressed(x,x===b));
+      if (still) res=+b.dataset.res;
+      else if (gif) gifSide=+b.dataset.res;
+      else movieSide=+b.dataset.res;
+      all('[data-res]').forEach(x=>pressed(x,x===b));
     });
   }
-  const filename=()=>s.name.replace(/[\\/:*?"<>|]/g,'_')+(s.opts.visible?'_'+s.opts.year+(s.opts.crossYear?'-'+YearMark.next(s.opts.year):''):'')+'_'+res+'K.jpg';
+  function filename(output=format) {
+    const o=s.opts;
+    const label=o.customMode?TitleEmoji.shortLabel(o.customText)
+      :o.year+(o.crossYear?'-'+YearMark.next(o.year):'');
+    const name=s.name+(o.visible&&label?'_'+label:'');
+    const suffix={live:res+'K_MP.jpg',jpg:res+'K.jpg',mp4:'动态拼图.mp4',gif:'动态拼图.gif'};
+    return name.replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')+'_'+suffix[output];
+  }
+  function soundControls() {
+    const count=$('audioSource').options.length-1;
+    const enabled=count>0 && $('includeAudio').checked;
+    hide('soundSettings',format==='jpg'||format==='gif');
+    $('includeAudio').disabled=count<=0;
+    hide('audioSource',!enabled||count<2);
+    hide('audioHint',enabled&&count>1);
+    $('audioHint').textContent=!count?'未检测到音轨':enabled?'输出原声':'静音导出';
+  }
+  function chooseFormat(value) {
+    format=value;
+    all('[data-format]').forEach(b=>pressed(b,b.dataset.format===value));
+    $('formatHelp').textContent={
+      live:'原始主图拼成封面，内含最长 3.2 秒的动态片段。普通照片始终静止。',
+      mp4:'从原始主图开始播放，最长取 10 秒。普通照片保持静止。',
+      gif:'循环播放，最长取 10 秒。GIF 不支持声音，带声请选动态照片或 MP4。',
+      jpg:'只保存各张照片的原始静态主图，不包含视频和声音。'
+    }[format];
+    $('generateLabel').textContent=format==='jpg'?'导出并保存':'生成并预览'+(format==='live'?'动态照片':' '+formats[format]);
+    soundControls();resolutions();
+  }
+  all('[data-format]').forEach(b=>b.onclick=()=>chooseFormat(b.dataset.format));
+  $('includeAudio').onchange=soundControls;
   $('export').onclick=()=>{
-    if(!s.photos.length) return;
+    if(!s.photos.length||busy) return;
     Poster.paint($('miniature'),s,dims(s.opts.ratio,200));
     $('exportName').textContent=s.name;
-    $('exportInfo').textContent=s.photos.length+' 张照片  ·  '+s.opts.ratio+'  ·  JPG';
-    resolutions();$('exportDialog').showModal();
+    const n=s.photos.length,moving=s.photos.filter(p=>p.motion).length;
+    $('exportInfo').textContent=(moving?moving+' 张动态 · '+(n-moving)+' 张静态':n+' 张静态 · JPG')+' · '+s.opts.ratio;
+    hide('motionSettings',!moving);
+    const sources=$('audioSource');
+    sources.replaceChildren(new Option('混合全部原声','all'));
+    s.photos.forEach((p,i)=>{
+      if (p.motion?.kind==='video' && p.motion.hasAudio!==false) sources.add(new Option('第 '+(i+1)+' 张 · '+p.name,String(i)));
+    });
+    $('includeAudio').checked=false;
+    chooseFormat(!moving?'jpg':s.photos.some(p=>p.motion?.kind==='video')?'live':'gif');
+    $('exportDialog').showModal();
   };
-  let savedFile;
+  function showResult(result,size) {
+    const {blob,video,duration,hasAudio,warnings=[]}=result;
+    const name=filename(),link=$('download'),live=format==='live';
+    if (savedURL) URL.revokeObjectURL(savedURL);
+    savedURL=URL.createObjectURL(blob);
+    link.href=savedURL;link.download=name;
+    const handheld=mobile.matches || /iPad|iPhone|Android|HarmonyOS/i.test(navigator.userAgent)
+        || (navigator.maxTouchPoints>1 && /Macintosh/.test(navigator.userAgent));
+    if (format==='jpg' && !handheld && 'download' in link) {
+      link.click();notice('已生成 JPG · '+size.w+' × '+size.h+' px');return;
+    }
+    hide('saveImage',!!video);hide('saveVideo',!video);hide('videoDownload',!live);
+    if (video) {
+      const player=$('saveVideo');
+      if (live) {
+        videoURL=URL.createObjectURL(video);
+        $('videoDownload').href=videoURL;$('videoDownload').download=filename('mp4');
+        player.poster=savedURL;
+      }
+      player.src=live?videoURL:savedURL;
+    } else $('saveImage').src=savedURL;
+    const meta=[size.w+' × '+size.h+' px',(blob.size/1048576).toFixed(2)+' MB'];
+    if (duration) meta.push(duration.toFixed(2)+' 秒',hasAudio?'有声':'静音');
+    $('savedInfo').textContent=meta.join(' · ');
+    const tip={live:'请用下方按钮保存完整动态照片。若相册只显示封面，可另存为 MP4。',
+      mp4:'点播放检查画面和声音，再保存视频。',gif:'循环动图已生成，可保存到本机。',jpg:'可长按图片保存，或使用下方按钮。'};
+    const detail=warnings.slice(0,3).join('，')+(warnings.length>3?'，另有 '+(warnings.length-3)+' 项未能读取':'');
+    $('saveHelp').textContent=(detail?detail+'。':'')+tip[format];
+    $('saveHelp').title=warnings.join('\n');
+    $('saveLabel').textContent='保存'+(live?'':' ')+formats[format];
+    savedFile=new File([blob],name,{type:blob.type});
+    hide('share',!navigator.canShare?.({files:[savedFile]}));
+    $('saveDialog').showModal();
+  }
   $('generate').onclick=async()=>{
+    if (busy) return;
     $('exportDialog').close();
-    const size=dims(s.opts.ratio,res*1024);
-    begin('正在导出 '+res+'K 拼图');
+    const size=exportSize(),state=s;
+    const check=()=>{if (stopped) throw Error('cancel')};
+    const sound=$('includeAudio').checked && !$('includeAudio').disabled?$('audioSource').value:null;
+    begin('正在导出 '+formats[format]);
     await nextFrame();
     try {
-      const blob=await Poster.jpeg(s,size,f=>progress(f),()=>stopped);
-      if (stopped) throw new Error('cancel');
-      if (savedURL) URL.revokeObjectURL(savedURL);
-      savedURL=URL.createObjectURL(blob);
-      const name=filename();
-      const a=$('download');a.href=savedURL;a.download=name;
-      end();
-      const handheld=mobile.matches || /iPad|iPhone|Android|HarmonyOS/i.test(navigator.userAgent)
-          || (navigator.maxTouchPoints>1 && /Macintosh/.test(navigator.userAgent));
-      if (handheld || !('download' in a)) {
-        $('saveImage').src=savedURL;
-        $('savedInfo').textContent=size.w+' × '+size.h+' px · '+(blob.size/1048576).toFixed(2)+' MB';
-        savedFile=new File([blob],name,{type:'image/jpeg'});
-        hide('share',!navigator.canShare?.({files:[savedFile]}));
-        $('saveDialog').showModal();
-      } else {
-        a.click();notice('已生成 JPG · '+size.w+' × '+size.h+' px');
-      }
+      const result=format==='jpg'?{blob:await Poster.jpeg(state,size,f=>progress(f),()=>stopped)}
+        :await MotionPoster.render(state,{format,coverSize:size,sound,progress,check,
+          size:format==='live'?motionSize(res===1||mobile.matches?1080:1920):size});
+      check();end();showResult(result,size);
     } catch(err) {
-      end();notice(stopped||err.message==='cancel'?'已取消导出':err.message||'导出失败，请尝试较低分辨率',5000);
+      end();notice(stopped||err.message==='cancel'?'已取消导出':err.message||'导出失败，请尝试较低分辨率',6500);
     }
   };
   $('share').onclick=async()=>{
     try { await navigator.share({files:[savedFile]}) }
-    catch(e) {if(e.name!=='AbortError') $('savedInfo').textContent='请长按图片，或点「保存 JPG」'}
+    catch(e) {if(e.name!=='AbortError') $('saveHelp').textContent='请使用下方保存按钮。'}
   };
-  $('saveDialog').onclose=()=>{$('saveImage').removeAttribute('src');savedFile=null};
+  $('saveDialog').onclose=()=>{
+    const player=$('saveVideo');
+    player.pause();player.removeAttribute('src');player.removeAttribute('poster');player.load();
+    if (videoURL) {URL.revokeObjectURL(videoURL);videoURL=''}
+    $('saveImage').removeAttribute('src');savedFile=null;
+  };
   window.addEventListener('keydown',e=>{
-    if (document.querySelector('dialog[open]') || /INPUT|SELECT/.test(e.target.tagName)) return;
+    if (document.querySelector('dialog[open]') || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
     const key=e.key.toLowerCase();
     if (e.ctrlKey||e.metaKey) {
       if (key==='z'||key==='y') {e.preventDefault();$(key==='y'||e.shiftKey?'redo':'undo').click()}

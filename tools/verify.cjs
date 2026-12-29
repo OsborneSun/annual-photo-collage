@@ -62,6 +62,122 @@ async function readRows(page, exported = false) {
   return result
 }
 
+async function exportJpg(page, press, mobile, res) {
+  const previous = await page.locator('#download').getAttribute('href')
+  await press('#export')
+  await press('[data-res="' + res + '"]')
+  await press('#generate')
+  await page.waitForFunction(previous => {
+    const url = document.querySelector('#download').href
+    return url.startsWith('blob:') && url !== previous
+  }, previous)
+  if (mobile) {
+    await page.waitForSelector('#saveDialog[open]')
+    await press('#saveDialog .close')
+  }
+}
+
+async function verifyText(page, press, mobile) {
+  if (mobile) await press('[data-sheet="yearPanel"]')
+  await press('#visibility')
+  await press('#customMode')
+  const input = page.locator('#customText')
+  const title = '四季\nDay / Night'
+  const initial = await input.inputValue()
+  const snapshot = () => page.locator('#poster').evaluate(canvas => canvas.toDataURL())
+  const before = await snapshot()
+  await input.fill(title)
+  await input.blur()
+  await press('#undo')
+  assert.equal(await input.inputValue(), initial)
+  assert.ok(await snapshot() === before, '撤销后画布应恢复')
+  await press('#redo')
+  assert.equal(await input.inputValue(), title)
+  assert.ok(await snapshot() !== before, '输入自定义文字后画布应更新')
+  await press('#crossYear')
+  assert.equal(await page.locator('#year').inputValue(), '2026')
+  assert.equal(await page.locator('[data-face="hand"]').getAttribute('aria-pressed'), 'true')
+  await press('#customMode')
+  assert.equal(await input.inputValue(), title, '切换模式后应保留自定义文字')
+  if (mobile) await press('#yearPanel .sheetClose')
+  await exportJpg(page, press, mobile, 1)
+  assert.doesNotMatch(await page.locator('#download').getAttribute('download'), /[\\/:*?"<>|\r\n]|2026-2027/)
+  await checkTitlePixels(page, false)
+}
+
+async function verifyEmoji(page, press, mobile) {
+  const marks = await page.evaluate(async () => {
+    await TitleEmoji.ready
+    const canvas = document.createElement('canvas')
+    const w = canvas.width = canvas.height = 384
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
+    return ['✈️', '🐈', '🧑🏽‍💻', '🇨🇳', '🐈🐈'].map(customText => {
+      ctx.fillStyle = '#000'
+      ctx.fillRect(0, 0, w, w)
+      YearMark.draw(ctx, { ...Poster.defaults, customMode: true, customText }, { w, h: w })
+      const data = ctx.getImageData(0, 0, w, w).data
+      let color = 0, left = w, right = 0
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2], x = i / 4 % w
+        if (Math.max(r, g, b) - Math.min(r, g, b) > 30) color++
+        if (Math.max(r, g, b) > 30) { left = Math.min(left, x); right = Math.max(right, x) }
+      }
+      return { customText, color, width: right - left + 1 }
+    })
+  })
+  const pair = marks.pop()
+  for (const mark of marks) {
+    assert.ok(mark.color > 100, mark.customText + ' 缺少彩色像素')
+    assert.ok(mark.width < .8 * pair.width, mark.customText + ' 应渲染为一个图标')
+  }
+
+  if (mobile) await press('[data-sheet="yearPanel"]')
+  const input = page.locator('#customText')
+  await input.fill('A和B')
+  await input.evaluate(t => t.setSelectionRange(1, 2))
+  await press('#emojiQuick [data-emoji="✈️"]')
+  await press('#emojiMore')
+  await press('#emojiGroups button:has-text("动物")')
+  await press('#emojiGrid [data-emoji="🐈‍⬛"]')
+  assert.equal(await input.inputValue(), 'A✈️🐈‍⬛B')
+  await press('#undo')
+  assert.equal(await input.inputValue(), 'A✈️B')
+  await press('#redo')
+  assert.equal(await input.inputValue(), 'A✈️🐈‍⬛B')
+  const title = '又出发了 ✈️\n🐈 🧑🏽‍💻 🇨🇳'
+  await input.fill(title)
+  await input.blur()
+  assert.equal(await input.inputValue(), title)
+  if (mobile) await press('#yearPanel .sheetClose')
+  await exportJpg(page, press, mobile, 1)
+  await checkTitlePixels(page, true)
+}
+
+// 测试色块的蓝色通道均为 100，分别提取白字或国旗的红色区域。允许 JPG 压缩和缩放造成少量边缘差异。
+async function checkTitlePixels(page, emoji) {
+  const overlap = await page.evaluate(async emoji => {
+    const jpg = await createImageBitmap(await (await fetch(document.querySelector('#download').href)).blob())
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 320
+    const ctx = canvas.getContext('2d')
+    const pixels = source => {
+      ctx.drawImage(source, 0, 0, 320, 320)
+      return ctx.getImageData(0, 0, 320, 320).data
+    }
+    const a = pixels(document.querySelector('#poster')), b = pixels(jpg)
+    jpg.close()
+    let both = 0, either = 0
+    const ink = (p, i) => emoji ? p[i] > 145 && p[i + 1] < 110 && p[i + 2] < 70 : p[i + 2] > 180
+    for (let i = 0; i < a.length; i += 4) {
+      const first = ink(a, i), second = ink(b, i)
+      if (first || second) either++
+      if (first && second) both++
+    }
+    return both / Math.max(either, 100)
+  }, emoji)
+  assert.ok(overlap > .65, (emoji ? '彩色表情' : '自定义文字') + ' 预览与 JPG 的重合率为 ' + overlap)
+}
+
 async function verify(browser, mobile) {
   const page = await browser.newPage({
     viewport: mobile ? { width: 390, height: 844 } : { width: 1440, height: 900 },
@@ -79,6 +195,15 @@ async function verify(browser, mobile) {
     await page.goto(pathToFileURL(path.join(project, 'index.html')).href)
     await page.waitForSelector('.thumb', { state: 'attached' })
     assert.equal(await page.title(), '年度照片拼图')
+    assert.equal(await page.locator('[data-face="editorial"]').getAttribute('aria-pressed'), 'true')
+    await press('#poster')
+    assert.deepEqual(await page.locator('#customText').evaluate(t =>
+      [document.activeElement===t, t.value, t.selectionStart, t.selectionEnd]),
+      [true, '2026', 0, 4], '点击画布年份应聚焦并选中标题')
+    assert.equal(await page.locator('[data-text-font="serif"]').getAttribute('aria-pressed'), 'true')
+    await press('#undo')
+    assert.equal(await page.locator('#crossYear').getAttribute('aria-pressed'), 'true')
+    if (mobile) await press('#yearPanel .sheetClose')
     const chooser = page.waitForEvent('filechooser')
     await press(mobile ? '.dock .upload' : '.libHead .upload')
     await (await chooser).setFiles(await photos(page))
@@ -104,14 +229,12 @@ async function verify(browser, mobile) {
     const after = await readRows(page)
     assert.notDeepEqual(after.rows, before.rows, '换一版应调整每行的照片数量')
     assert.equal(await page.locator('[data-face="hand"]').getAttribute('aria-pressed'), 'true')
-    await press('#export')
-    await press('[data-res="2"]')
-    await press('#generate')
-    await page.waitForSelector('#download[href^="blob:"]', { state: 'attached' })
-    if (mobile) await page.waitForSelector('#saveDialog[open]')
+    await exportJpg(page, press, mobile, 2)
     const jpg = await readRows(page, true)
     assert.deepEqual(jpg.size, mobile ? [1152, 2048] : [2048, 1152])
     assert.deepEqual(jpg.rows, after.rows, '预览与导出排版不一致')
+    await verifyText(page, press, mobile)
+    await verifyEmoji(page, press, mobile)
     assert.deepEqual(errors, [], '发现脚本错误或外部请求')
     console.log(mobile ? '手机触控模拟' : '桌面', '离线验证通过，JPG', jpg.size.join(' × '))
   } finally {

@@ -12,8 +12,9 @@ const insert = (name, value) => {
 };
 insert('icons', Object.entries(icons).map(([name, paths]) =>
   '<symbol id="i-' + name + '" viewBox="0 0 24 24">' + paths + '</symbol>').join(''));
-insert('styles', read('src/style.css'));
+insert('styles', read('src/style.css')+'\n'+read('src/emoji-picker.css'));
 insert('sample', 'data:image/png;base64,' + fs.readFileSync('assets/reference.png').toString('base64'));
+insert('emoji', fs.readFileSync('assets/fonts/Noto-COLRv1.woff2').toString('base64'));
 // 数字轮廓与预览、导出共用同一份几何数据，构建时检查 0–9 是否齐全。
 const faces = ['serifs','additional'].flatMap(name=>JSON.parse(read('models/'+name+'.json')));
 for (const face of faces) {
@@ -23,11 +24,11 @@ for (const face of faces) {
 }
 insert('serifs', JSON.stringify(faces).replace(/</g,'\\u003c'));
 insert('licences', ['assets/icons-LICENSE.txt', 'assets/libheif-js-LICENSE.txt', 'assets/libheif-LICENSE.txt',
-  ...faces.map(f=>'assets/fonts/'+f.id+'-OFL.txt')].map(read).join('\n\n'));
+  'assets/fonts/emoji-OFL.txt', 'assets/mp4-muxer-LICENSE.txt', ...faces.map(f=>'assets/fonts/'+f.id+'-OFL.txt')].map(read).join('\n\n'));
 insert('heif', read('assets/libheif-bundle.js').replace(/<\/script/gi, '<\\/script'));
 // 脚本按依赖顺序执行。先注册排版、解码和绘制模块，最后启动编辑器。
-insert('js', ['layout','jpeg','media','year','poster','editor'].map(k => {
-  const js = read('src/' + k + '.js');
+insert('js', ['layout','jpeg','media','emoji','emoji-picker','year','poster','mp4-muxer','mp4','gif','live-jpeg','motion','editor'].map(k => {
+  const js = read((k==='mp4-muxer'?'assets/':'src/') + k + '.js');
   new Function(js);
   return js.replace(/<\/script/gi, '<\\/script');
 }).join('\n;\n'));

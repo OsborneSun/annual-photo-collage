@@ -9,6 +9,7 @@
     "build": "node build.cjs",
     "export": "node tools/export.cjs",
     "verify": "node build.cjs && node tools/layout-check.cjs && node tools/verify.cjs",
+    "verify:motion": "node build.cjs && node tools/verify-motion.cjs",
     "phone": "node build.cjs && node tools/phone.cjs"
   },
   "devDependencies": {

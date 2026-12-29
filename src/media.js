@@ -8,9 +8,9 @@
 // 本地导入时保留原始文件或实况照片的静态主图。编辑用缩略图，导出时按目标尺寸重新解码。
 (() => {
   'use strict';
-  const liveStills = new WeakSet();
+  const companions = new WeakMap();
   const suffix = file => (file.name.split('.').pop() || '').toLowerCase();
-  const base = file => file.name.replace(/\.[^.]+$/, '').toLowerCase();
+  const base = file => (file.webkitRelativePath || file.name).replace(/\.[^.]+$/, '').toLowerCase();
   const videoFile = file => /^(mov|mp4|m4v|webm|3gp)$/i.test(suffix(file)) ||
     /^video\/(quicktime|mp4|x-m4v|webm|3gpp)$/i.test(file.type);
   const liveBundle = file => /^(livp|pvt)$/i.test(suffix(file));
@@ -22,14 +22,18 @@
     let paired = 0, unsupported = 0;
     const list = Array.from(input);
     for (const file of list) {
-      if (photoFile(file) && !videoFile(file)) stills.set(base(file), file);
+      if (photoFile(file) && !videoFile(file)) {
+        companions.delete(file);
+        stills.set(base(file), file);
+      }
     }
     for (const file of list) {
       if (videoFile(file)) {
         // 先收集所有静态图，即使先选中配套的 MOV，同名实况照片也只计一张。
         const still = stills.get(base(file));
         if (still) {
-          liveStills.add(still);
+          companions.set(still, file);
+          stills.delete(base(file));
           paired++;
           continue;
         }
@@ -59,9 +63,8 @@
     });
   }
 
-  // 部分 LIVP、PVT 文件采用 ZIP 封装。只读取目录和一张静态图，
-  // 不写入磁盘，也不递归解包或解码附带的视频。
-  async function bundleStill(file) {
+  // 部分 LIVP、PVT 采用 ZIP 封装。只解包一对文件，校验大小及 CRC，不写入磁盘。
+  async function readBundle(file) {
     const invalid = () => new Error('实况照片包无法读取，请选择其中的 JPEG 或 HEIC 原图');
     const view = async (pos, length) => new DataView(await readBuffer(file.slice(pos, pos + length)));
     const u16 = (v, i) => v.getUint16(i, true), u32 = (v, i) => v.getUint32(i, true);
@@ -73,7 +76,7 @@
     const count = u16(tail, end + 10), size = u32(tail, end + 12), offset = u32(tail, end + 16);
     if (count !== u16(tail, end + 8) || count > 256 || size > 524288 || offset + size > tailStart + end) throw invalid();
     const dir = await view(offset, size);
-    const stills = [], movies = new Set(), text = new TextDecoder();
+    const stills = [], movies = [], text = new TextDecoder();
     let pos = 0;
     for (let i = 0; i < count; i++) {
       if (pos + 46 > size || u32(dir, pos) !== 0x02014b50) throw invalid();
@@ -84,59 +87,74 @@
       const leaf = name.split(/[\\/]/).pop().toLowerCase();
       if (leaf && !leaf.startsWith('.') && !name.includes('__MACOSX')) {
         const stem = leaf.replace(/\.[^.]+$/, '');
-        if (/\.(mov|mp4|m4v|3gp)$/.test(leaf)) movies.add(stem);
-        if (/\.(jpe?g|jfif|heic|heif|hif)$/.test(leaf)) {
-          stills.push({name, stem, len, flags: u16(dir, pos + 8), method: u16(dir, pos + 10),
+        const movie = /\.(mov|mp4|m4v|3gp|webm)$/.test(leaf);
+        if (movie || /\.(jpe?g|jfif|heic|heif|hif)$/.test(leaf)) {
+          (movie ? movies : stills).push({name, stem, len, flags: u16(dir, pos + 8), method: u16(dir, pos + 10),
             crc: u32(dir, pos + 16), packed: u32(dir, pos + 20), bytes: u32(dir, pos + 24), at: u32(dir, pos + 42)});
         }
       }
       pos = next;
     }
     // 优先选择与视频同名的静态图。若导出工具分别命名，则取最大的静态图以避开缩略图。
-    stills.sort((a,b) => movies.has(b.stem) - movies.has(a.stem) || b.bytes - a.bytes);
-    const photo = stills[0], limit = 64 * 1024 * 1024;
-    if (!photo || !photo.bytes || !photo.packed || photo.bytes > limit || photo.packed > limit ||
-        photo.at + 30 + photo.len > offset || (photo.flags & 1)) throw invalid();
-    const header = await view(photo.at, 30 + photo.len);
-    if (u32(header,0) !== 0x04034b50 || u16(header,6) !== photo.flags || u16(header,8) !== photo.method ||
-        u16(header,26) !== photo.len || text.decode(new Uint8Array(header.buffer, 30)) !== photo.name) throw invalid();
-    const begin = photo.at + 30 + photo.len + u16(header,28);
-    if (begin + photo.packed > offset) throw invalid();
-    const data = file.slice(begin, begin + photo.packed);
-    const table = Uint32Array.from({length: 256}, (_, n) => {
-      for (let k = 0; k < 8; k++) n = (n >>> 1) ^ (n & 1 ? 0xedb88320 : 0);
-      return n;
-    });
-    let crc = -1, received = 0;
-    const check = bytes => {
-      received += bytes.length;
-      if (received > photo.bytes) throw invalid();
-      for (let i = 0; i < bytes.length; i++) crc = (crc >>> 8) ^ table[(crc ^ bytes[i]) & 255];
-    };
-    const parts = [];
-    if (photo.method === 0 && photo.packed === photo.bytes) {
-      for (let i = 0; i < photo.bytes; i += 1048576) check(new Uint8Array(await readBuffer(data.slice(i, i + 1048576))));
-      parts.push(data);
-    } else if (photo.method === 8) {
-      let reader;
-      try {
-        reader = data.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-      } catch (_) { throw new Error('浏览器无法解压实况照片，请选择其中的 JPEG 或 HEIC 原图'); }
-      try {
-        while (true) {
-          const {value, done} = await reader.read();
-          if (done) break;
-          check(value);
-          parts.push(value);
-        }
-      } catch (_) {
-        reader.cancel().catch(() => {});
-        throw invalid();
-      }
-    } else throw invalid();
-    if (received !== photo.bytes || (~crc >>> 0) !== photo.crc) throw invalid();
+    const paired = photo => movies.some(movie => movie.stem === photo.stem);
+    stills.sort((a,b) => paired(b) - paired(a) || b.bytes - a.bytes);
+    const photo = stills[0];
+    if (!photo) throw invalid();
     const heif = /\.(heic|heif|hif)$/i.test(photo.name);
-    return new File(parts, heif ? 'still.heic' : 'still.jpg', {type: heif ? 'image/heic' : 'image/jpeg'});
+    const still = await extract(photo, 64, heif ? 'still.heic' : 'still.jpg', heif ? 'image/heic' : 'image/jpeg');
+    movies.sort((a,b) => (b.stem === photo.stem) - (a.stem === photo.stem) || b.bytes - a.bytes);
+    if (movies.length) {
+      const movie = movies[0];
+      // 配套视频损坏时，保留已校验的静态主图。
+      const video = await extract(movie, 128, 'motion.' + suffix(movie), videoMime(movie)).catch(() => null);
+      if (video) companions.set(still, video);
+    }
+    return still;
+
+    async function extract(entry, megabytes, name, type) {
+      const limit = megabytes * 1024 * 1024;
+      if (!entry.bytes || !entry.packed || entry.bytes > limit || entry.packed > limit ||
+          entry.at + 30 + entry.len > offset || (entry.flags & 1)) throw invalid();
+      const header = await view(entry.at, 30 + entry.len);
+      if (u32(header,0) !== 0x04034b50 || u16(header,6) !== entry.flags || u16(header,8) !== entry.method ||
+          u16(header,26) !== entry.len || text.decode(new Uint8Array(header.buffer, 30)) !== entry.name) throw invalid();
+      const begin = entry.at + 30 + entry.len + u16(header,28);
+      if (begin + entry.packed > offset) throw invalid();
+      const data = file.slice(begin, begin + entry.packed);
+      const table = Uint32Array.from({length: 256}, (_, n) => {
+        for (let k = 0; k < 8; k++) n = (n >>> 1) ^ (n & 1 ? 0xedb88320 : 0);
+        return n;
+      });
+      let crc = -1, received = 0;
+      const check = bytes => {
+        received += bytes.length;
+        if (received > entry.bytes) throw invalid();
+        for (let i = 0; i < bytes.length; i++) crc = (crc >>> 8) ^ table[(crc ^ bytes[i]) & 255];
+      };
+      const parts = [];
+      if (entry.method === 0 && entry.packed === entry.bytes) {
+        for (let i = 0; i < entry.bytes; i += 1048576) check(new Uint8Array(await readBuffer(data.slice(i, i + 1048576))));
+        parts.push(data);
+      } else if (entry.method === 8) {
+        let reader;
+        try {
+          reader = data.stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+        } catch (_) { throw new Error('浏览器无法解压实况照片，请选择其中的 JPEG 或 HEIC 原图'); }
+        try {
+          while (true) {
+            const {value, done} = await reader.read();
+            if (done) break;
+            check(value);
+            parts.push(value);
+          }
+        } catch (_) {
+          reader.cancel().catch(() => {});
+          throw invalid();
+        }
+      } else throw invalid();
+      if (received !== entry.bytes || (~crc >>> 0) !== entry.crc) throw invalid();
+      return new File(parts, name, {type});
+    }
   }
 
   function render(source, w, h, limit) {
@@ -323,19 +341,200 @@
     return task;
   }
 
-  async function readInfo(file) {
+  const latin = new TextDecoder('latin1');
+  const bytesAt = async (file, pos, length) => new Uint8Array(await readBuffer(file.slice(pos, pos + length)));
+  const videoMime = file => ({mov: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp'}[suffix(file)] ||
+    (/^video\//.test(file.type) ? file.type : 'video/mp4'));
+
+  // 只读 MP4 顶层 box 和小段 moov。华为文件常用 64 位 mdat，视频末尾还会附加传感器数据。
+  async function movieRange(file, start) {
+    let pos = start, origin = -1, data, moov = false, mdat = false;
+    const meta = {};
+    for (let count = 0; count < 512 && pos + 8 <= file.size; count++) {
+      if (!data || pos + 16 > origin + data.length) {
+        data = await bytesAt(file, pos, 16384);
+        origin = pos;
+      }
+      const at = pos - origin, view = new DataView(data.buffer, at);
+      const type = latin.decode(data.subarray(at + 4, at + 8));
+      if (!count && type !== 'ftyp') return null;
+      if (!/^[a-zA-Z0-9 ]{4}$/.test(type)) break;
+      let size = view.getUint32(0);
+      if (size === 1) {
+        if (view.byteLength < 16) break;
+        size = view.getUint32(8) * 4294967296 + view.getUint32(12);
+        if (size < 16) break;
+      } else if (!size && type === 'mdat') size = file.size - pos;
+      if (size < 8 || pos + size > file.size) break;
+      if (type === 'mdat' && size > 8) mdat = true;
+      if (type === 'moov') {
+        moov = true;
+        const length = Math.min(size, 1048576);
+        const header = latin.decode(at + length <= data.length ? data.subarray(at, at + length) :
+          await bytesAt(file, pos, length));
+        const codec = /stsd[\s\S]{12}(hvc1|hev1|avc1|avc3|av01|vp09)/.exec(header);
+        if (codec) meta.codec = codec[1];
+        if (length === size && /hdlr[\s\S]{8}vide/.test(header)) meta.hasAudio = /hdlr[\s\S]{8}soun/.test(header);
+      }
+      pos += size;
+    }
+    return moov && mdat ? {start, end: pos, meta} : null;
+  }
+
+  // LIVE_ 长度从末尾倒数第 40 个字节算起。Google 的旧版 XMP 使用文件末尾相对偏移。
+  // 若偏移缺失或已失效，按块扫描（含三星 MotionPhoto_Data），用实际 box 边界复核。
+  async function embeddedMovie(file, head, jpeg) {
+    const bytes = await bytesAt(file, Math.max(0, file.size - 128), 128);
+    const tail = latin.decode(bytes);
+    const live = /LIVE_(\d+)[\s\0]*$/.exec(tail);
+    const offset = /MicroVideoOffset\s*(?:=\s*["']|>)\s*(\d+)/i.exec(head) ||
+      /Item:Mime=["']video\/mp4["'][^>]*?Item:Length=["'](\d+)/i.exec(head);
+    if (jpeg && !live && !offset && bytes[bytes.length-2] === 0xff && bytes[bytes.length-1] === 0xd9) return null;
+    const hints = [];
+    if (live) hints.push(file.size - 40 - Number(live[1]));
+    if (offset) hints.push(file.size - Number(offset[1]));
+    for (const pos of new Set(hints)) {
+      if (pos < 12 || pos + 16 > file.size) continue;
+      const movie = await movieRange(file, pos);
+      if (movie) return movie;
+    }
+    const chunk = 1048576;
+    for (let start = 12; start + 16 <= file.size; start += chunk) {
+      const data = await bytesAt(file, start, chunk + 15);
+      const view = new DataView(data.buffer);
+      for (let i = data.indexOf(0x66, 4); i >= 0 && i + 12 <= data.length; i = data.indexOf(0x66, i + 1)) {
+        if (view.getUint32(i) !== 0x66747970) continue; // ftyp
+        const size = view.getUint32(i - 4);
+        if (size !== 1 && (size < 16 || size > 4096)) continue;
+        const movie = await movieRange(file, start + i - 4);
+        if (movie) return movie;
+      }
+    }
+    return null;
+  }
+
+  // 有的 HEIF 用 mpvd 包住 MP4，有的 JPEG 在两段之间另写三星 SEF 数据头。
+  async function stillEnd(file, start, heif) {
+    const data = await bytesAt(file, Math.max(0, start - 64), Math.min(64, start));
+    const text = latin.decode(data);
+    if (heif) {
+      if (text.endsWith('mpvd')) return start - 8;
+      if (text.slice(-12, -8) === 'mpvd') return start - 16;
+    } else if (text.endsWith('MotionPhoto_Data')) {
+      const eoi = text.lastIndexOf('\xff\xd9');
+      return eoi < 0 ? start - 16 : start - (text.length - eoi - 2);
+    }
+    return start;
+  }
+
+  async function videoMotion(file) {
+    const range = suffix(file) !== 'webm' && await movieRange(file, 0);
+    return {kind: 'video', file, mime: videoMime(file), ...range?.meta};
+  }
+
+  // GIF 逐块跳过颜色表、扩展及 LZW 数据。单帧 GIF 仍作为静态图。
+  async function gifStill(file, data) {
+    const palette = flags => flags & 128 ? 3 << ((flags & 7) + 1) : 0;
+    let pos = 13 + palette(data[10]), end = 0, start = 0;
+    while (pos < file.size) {
+      if (pos + 10 > start + data.length) {
+        start = pos;
+        data = await bytesAt(file, pos, 65536);
+      }
+      const block = data[pos++ - start];
+      if (block === 0x2c) {
+        if (end) return new File([file.slice(0, end), new Uint8Array([0x3b])], 'still.gif', {type: 'image/gif'});
+        pos += 10 + palette(data[pos + 8 - start]);
+      } else if (block === 0x21) pos++;
+      else break;
+      while (pos < file.size) {
+        if (pos >= start + data.length) {
+          start = pos;
+          data = await bytesAt(file, pos, 65536);
+        }
+        if (!data[pos - start]) break;
+        pos += 1 + data[pos - start];
+      }
+      pos++;
+      if (block === 0x2c) end = pos;
+    }
+    return null;
+  }
+
+  // 从原始容器直接分离封面，无需按播放时机截图。APNG 的默认图（IDAT）可与动画首帧不同。
+  async function animationStill(file, data, head) {
+    if (/^GIF8[79]a/.test(head)) return gifStill(file, data);
+    const webp = head.slice(0, 4) === 'RIFF' && head.slice(8, 16) === 'WEBPVP8X' && (data[20] & 2);
+    if (!webp && head.slice(1, 4) !== 'PNG') return null;
+    const parts = [];
+    let pos = webp ? 12 : 8, start = 0, end = 0, origin = 0;
+    while (pos + 8 <= file.size) {
+      if (pos + 8 > origin + data.length) {
+        origin = pos;
+        data = await bytesAt(file, pos, 65536);
+      }
+      const offset = pos - origin, tag = offset + (webp ? 0 : 4);
+      const type = latin.decode(data.subarray(tag, tag + 4));
+      const length = new DataView(data.buffer).getUint32(offset + (webp ? 4 : 0), !!webp);
+      const next = pos + length + (webp ? 8 + (length & 1) : 12);
+      if (next > file.size) break;
+      if (webp) {
+        if (type === 'ANMF') {
+          if (end) {
+            // 保留原画布、背景以及首帧位置，重写裁短后的 RIFF 长度。
+            const size = new DataView(new ArrayBuffer(4));
+            size.setUint32(0, end - 8, true);
+            return new File([file.slice(0, 4), size, file.slice(8, end)], 'still.webp', {type: 'image/webp'});
+          }
+          end = next;
+        }
+      } else if (type === 'acTL' || type === 'fcTL') {
+        if (end) {
+          const iend = new Uint8Array([0,0,0,0,73,69,78,68,174,66,96,130]);
+          return new File([...parts, file.slice(start, end), iend], 'still.png', {type: 'image/png'});
+        }
+        if (parts.length >= 2) break;
+        parts.push(file.slice(start, pos));
+        start = next;
+      } else if (type === 'IDAT') {
+        if (!parts.length) break;
+        end = next;
+      } else if (type === 'IEND') break;
+      pos = next;
+    }
+    return null;
+  }
+
+  async function inspect(file) {
     if (!file.size) throw new Error('文件为空，请先下载原图');
     const ext = suffix(file).toUpperCase();
-    if (videoFile(file)) return {kind: ext, video: true, isLive: true};
-    // 系统选择器可能已转码但保留原扩展名，优先检查文件头。
-    const bytes = new Uint8Array(await readBuffer(file.slice(0, 65536)));
-    const head = new TextDecoder('latin1').decode(bytes);
+    if (videoFile(file)) return {file, kind: ext, video: true, isLive: true, motion: await videoMotion(file)};
+    // 选择器可能已转码或保留了错误的扩展名。华为分享的部分 .jpg 实际是 HEIC。
+    const data = await bytesAt(file, 0, 65536), head = latin.decode(data);
     const heif = /^ftyp(heic|heix|hevc|hevx|mif1|msf1|heim|heis|hevm|hevs)/.test(head.slice(4, 12));
-    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
+    const jpeg = data[0] === 0xff && data[1] === 0xd8;
     const kind = jpeg ? 'JPEG' : heif ? 'HEIC' : (ext || file.type.split('/').pop().toUpperCase());
-    const isLive = liveStills.has(file) ||
-      /MicroVideoOffset|MotionPhotoPresentationTimestampUs|MotionPhoto[=": ]|com\.apple\.quicktime\.content\.identifier/i.test(head);
-    return {kind, isLive, heif: heif || /^(HEIC|HEIF|HIF)$/.test(ext)};
+    const companion = companions.get(file);
+    const movie = (jpeg || heif) && await embeddedMovie(file, head, jpeg);
+    let motion = null;
+    if (movie) {
+      const {start, end, meta} = movie;
+      const video = new File([file.slice(start, end)], 'motion.mp4', {type: 'video/mp4'});
+      motion = {kind: 'video', file: video, mime: video.type, ...meta};
+      // 保留原静态图与 EXIF，不用视频截图替换拍摄时的主图。
+      const cover = file.slice(0, await stillEnd(file, start, heif));
+      file = new File([cover], heif ? 'still.heic' : 'still.jpg',
+        {type: heif ? 'image/heic' : 'image/jpeg', lastModified: file.lastModified});
+    } else if (companion) motion = await videoMotion(companion);
+    else {
+      const still = await animationStill(file, data, head);
+      if (still) {
+        motion = {kind: 'image', file, mime: still.type, hasAudio: false};
+        file = still;
+      }
+    }
+    const isLive = !!motion || /MicroVideoOffset|MotionPhotoPresentationTimestampUs|MotionPhoto[=": ]|com\.apple\.quicktime\.content\.identifier/i.test(head);
+    return {file, kind, isLive, heif: heif || (!jpeg && /^(HEIC|HEIF|HIF)$/.test(ext)), motion};
   }
 
   async function decode(file, info, limit) {
@@ -349,14 +548,15 @@
 
   async function prepare(file) {
     const name = file.name;
-    if (liveBundle(file)) {
+    const bundle = liveBundle(file);
+    if (bundle) {
       const magic = new Uint8Array(await readBuffer(file.slice(0, 4)));
-      if (magic[0] === 0x50 && magic[1] === 0x4b) file = await bundleStill(file);
-      liveStills.add(file);
+      if (magic[0] === 0x50 && magic[1] === 0x4b) file = await readBundle(file);
     }
-    const info = await readInfo(file);
-    const {canvas: thumb, w, h} = await decode(file, info, 420);
-    return {file, name, w, h, thumb, ...info};
+    const info = await inspect(file);
+    if (bundle) info.isLive = true;
+    const {canvas: thumb, w, h} = await decode(info.file, info, 420);
+    return {name, w, h, thumb, ...info};
   }
 
   async function load(item, maxSide) {

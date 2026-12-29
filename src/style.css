@@ -4,7 +4,7 @@ body{margin:0;background:white;overflow:hidden;height:100vh;height:100dvh;displa
 .symbols,[hidden]{display:none!important}
 svg{display:block;flex-shrink:0}
 .i{width:18px;height:18px;stroke:currentColor;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.85;pointer-events:none}
-button,a,input,select{font:inherit;color:inherit}
+button,a,input,select,textarea{font:inherit;color:inherit}
 button,a,.select,input[type=color],input[type=range],label{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 button,a{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0;border:0;background:none;border-radius:8px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .14s,color .14s,border-color .14s,box-shadow .14s;user-select:none;text-decoration:none}
 button:disabled{color:#acbacb;cursor:default}
@@ -61,7 +61,7 @@ h2 .i{width:19px;height:19px;color:#435b76;stroke-width:1.9}
 .stage{align-self:stretch;min-width:0;min-height:0;flex:1;overflow:auto;scrollbar-width:thin;scrollbar-color:#becddb transparent;display:flex;align-items:flex-start;padding:23px 26px 0;overscroll-behavior:contain}
 #board{position:relative;margin:auto;flex:none;box-shadow:0 7px 24px #15335821,0 1px 3px #18386210;background:white;isolation:isolate;user-select:none;-webkit-user-select:none}
 canvas{display:block}
-#poster{width:100%;height:100%;cursor:pointer;touch-action:pan-x pan-y}
+#poster{width:100%;height:100%;cursor:pointer;touch-action:pan-x pan-y;-webkit-tap-highlight-color:transparent}
 body.manual #poster{cursor:grab;touch-action:none}
 #blank{position:absolute;inset:0;display:flex;flex-direction:column;background:white;border-radius:0;gap:10px;white-space:normal;text-align:center}
 #blank b{font-size:16px;font-weight:600}
@@ -108,7 +108,7 @@ input[type=range]::-moz-range-thumb{background:white;border:2px solid var(--acce
 #visibility::after{content:"";border-radius:50%;background:white;box-shadow:0 1px 3px #123c6930;width:15px;height:15px;transition:transform .2s}
 #visibility[aria-checked=true]{background:var(--accent)}
 #visibility[aria-checked=true]::after{transform:translateX(15px)}
-.yearFields{display:flex;align-items:center;gap:8px}
+.yearFields{display:flex;align-items:center;gap:8px;margin-top:10px}
 .yearInput,.textInput,.colorBox{display:flex;align-items:center;background:white;height:38px;border:1px solid #dce6f0;border-radius:8px;min-width:0}
 .yearInput{flex:0 0 88px}
 .yearInput input{width:100%;background:transparent;appearance:none;height:100%;min-width:0;border:none;outline:none;border-radius:7px;padding:0 0 0 10px;font-size:16px;font-weight:600;letter-spacing:.02em;font-variant-numeric:tabular-nums}
@@ -117,13 +117,19 @@ input[type=range]::-moz-range-thumb{background:white;border:2px solid var(--acce
 .yearInput .icon{display:flex;height:17px;width:24px;color:#60758d;border-radius:5px}
 .yearInput .i{width:14px;height:14px}
 #nextYear{font:500 14px/1 Arial,sans-serif;white-space:nowrap;flex:auto;color:#566c86}
-#yearMode{flex:0 0 40%;width:auto}
+#yearMode{width:100%}
 #yearMode button{min-width:0}
-#typeface{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
-#typeface button{display:flex;flex-direction:column;gap:6px;height:59px;border:1px solid #dbe5f0;border-radius:9px;font-size:12px;font-weight:500;color:#283e57}
+#customMode{flex:1.45}
+#customText{display:block;width:100%;height:68px;min-height:46px;max-height:180px;resize:vertical;border:1px solid #dce6f0;border-radius:8px;font-size:16px;line-height:24px;margin-top:10px;padding:9px 11px;scroll-margin-top:55px}
+#customText:focus{outline:3px solid #2482ef26;border-color:var(--accent)}
+#textHint{font-size:12px;color:var(--muted);margin-top:6px}
+#typeface,#textFonts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}
+#typeface button,#textFonts button{display:flex;flex-direction:column;gap:6px;height:59px;border:1px solid #dbe5f0;border-radius:9px;font-size:12px;font-weight:500;color:#283e57}
+#textFonts{grid-template-columns:repeat(4,minmax(0,1fr))}
+#textFonts button{height:42px}
 #typeface button span{line-height:1.1}
 #typeface button svg{height:21px;width:calc(100% - 14px);overflow:visible;pointer-events:none}
-#typeface button[aria-pressed=true]{background:#eff7ff;border-color:#2584ef;box-shadow:inset 0 0 0 .4px #2584ef;color:var(--accent-ink)}
+#typeface button[aria-pressed=true],#textFonts button[aria-pressed=true]{background:#eff7ff;border-color:#2584ef;box-shadow:inset 0 0 0 .4px #2584ef;color:var(--accent-ink)}
 .featherLabel{display:flex;align-items:center;gap:6px;color:#5b7188;font-size:12px;cursor:pointer}
 #feather{width:15px;height:15px;margin:0;cursor:pointer;accent-color:var(--accent)}
 .colorBox{flex:1;height:36px;position:relative;gap:8px;padding:0 8px;cursor:pointer;justify-content:center;font-family:Arial,sans-serif;letter-spacing:.01em;color:#40546c}
@@ -171,6 +177,22 @@ dialog footer .small{margin-right:auto}
 .wide{width:100%;height:44px}
 #saveImage{display:block;object-fit:contain;width:100%;max-height:43vh;-webkit-touch-callout:default}
 #saveDialog p{text-align:center}
+#videoDownload{display:flex;margin:0 auto;color:var(--accent-ink);font-size:13px}
+#saveVideo{display:block;width:100%;max-height:46vh;background:#101921;border-radius:8px}
+#formats{display:grid;grid-template-columns:1.25fr 1fr .92fr 1.2fr;background:#f1f5fa;border-radius:10px;padding:4px;gap:2px}
+#formats button{font-size:13px;height:36px;min-width:0}
+#formats [aria-pressed=true]{color:var(--accent-ink);background:white;box-shadow:0 1px 5px #17365621;font-weight:600}
+#motionSettings{margin-bottom:18px}
+#formatHelp{margin:10px 0 0}
+#soundSettings,#soundSettings label{display:flex;align-items:center;gap:8px;font-size:13px}
+#soundSettings{justify-content:space-between;min-height:34px;margin-top:8px}
+#soundSettings label{cursor:pointer;white-space:nowrap}
+#includeAudio{margin:0;width:17px;height:17px;accent-color:var(--accent)}
+#audioSource{max-width:60%;min-width:0;padding:5px;border:1px solid var(--line);border-radius:7px;background:white}
+#audioHint{color:var(--muted)}
+#exportDialog:has(#motionSettings:not([hidden])) .exportMeta{margin-bottom:14px;padding:10px 14px}
+#exportDialog:has(#motionSettings:not([hidden])) #resolutions button{height:57px}
+@media(max-width:380px){#formats button{font-size:12px}#soundSettings,#soundSettings label{font-size:12px}}
 @media (hover:hover){
   button:hover:not(:disabled,.primary,.add,.thumb,[aria-pressed=true],#visibility){background:var(--hover);color:var(--accent-ink)}
   .primary:hover:not(:disabled){background:#095dc9}

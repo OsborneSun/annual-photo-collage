@@ -64,14 +64,79 @@
     }
     return {digits,width,height:stack?H+step:H,rule:face.rule};
   }
+  // 自定义标题用本机字体。统一在固定字号下量出墨迹边界，预览和分块导出只改变绘制比例。
+  const textFaces=[
+    {id:'serif',label:'衬线',tracking:.05,font:px=>'700 '+px+'px "Noto Serif SC","Source Han Serif SC","Noto Serif CJK SC","Times New Roman","Songti SC",STZhongsong,SimSun,serif'},
+    {id:'sans',label:'黑体',font:px=>'800 '+px+'px "Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif'},
+    {id:'song',label:'宋体',font:px=>'700 '+px+'px Georgia,"Songti SC",SimSun,"Noto Serif CJK SC",serif'},
+    {id:'kai',label:'楷体',font:px=>'600 '+px+'px KaiTi,STKaiti,"Kaiti SC","FangSong",cursive'}
+  ];
+  function drawText(ctx,opts,w,h) {
+    const text=(opts.customText??opts.year).trim();
+    if (!text) return [];
+    ctx.save();
+    const em=160, stride=em*1.22;
+    const face=textFaces.find(f=>f.id===opts.textFont)||textFaces[0];
+    const normalFont=face.font(em), emojiFont='normal '+(em*.88)+'px '+TitleEmoji.family;
+    const setFont=emoji=>{
+      ctx.font=emoji?emojiFont:normalFont;
+      // 表情单独使用常规字重和零字距，连字不受标题字体的粗细与字距影响。
+      if ('letterSpacing' in ctx) ctx.letterSpacing=emoji?'0px':(face.tracking||0)*em+'px';
+    };
+    ctx.textAlign='left';
+    ctx.textBaseline='alphabetic';
+    ctx.fillStyle='#fff';
+    ctx.globalAlpha=opts.opacity/100;
+    let width=0,top=Infinity,bottom=-Infinity;
+    const lines=[];
+    text.split(/\r\n?|\n/).forEach((line,i)=>{
+      if (!line.trim()) return;
+      let pen=0,minX=Infinity,maxX=-Infinity;
+      const parts=TitleEmoji.runs(line);
+      for (const part of parts) {
+        setFont(part.emoji);
+        const m=ctx.measureText(part.text);
+        const asc=m.actualBoundingBoxAscent, desc=m.actualBoundingBoxDescent;
+        part.x=pen;
+        // 表情以自身的可见中心对齐汉字，避免不同系统字库的基线偏移。
+        part.y=i*stride+(part.emoji?(asc-desc)/2-em*.38:0);
+        minX=Math.min(minX,pen-m.actualBoundingBoxLeft);
+        maxX=Math.max(maxX,pen+m.actualBoundingBoxRight);
+        top=Math.min(top,part.y-asc);
+        bottom=Math.max(bottom,part.y+desc);
+        pen+=m.width;
+      }
+      const len=maxX-minX;
+      width=Math.max(width,len);
+      lines.push({parts,minX,len});
+    });
+    // 每行独立居中，整组等比缩小。为贴边时的抗锯齿留出少量空间。
+    const pad=Math.min(w,h)*.008, height=bottom-top;
+    const k=Math.min((w-2*pad)/Math.max(width,em*2.65),(h-2*pad)/Math.max(height,1))*opts.size/100;
+    const x0=pad+(w-2*pad-width*k)*opts.positionX/100;
+    const y0=pad+(h-2*pad-height*k)*opts.positionY/100;
+    ctx.translate(x0,y0);
+    ctx.scale(k,k);
+    for (const {parts,minX,len} of lines) {
+      for (const part of parts) {
+        setFont(part.emoji);
+        ctx.fillText(part.text,(width-len)/2+part.x-minX,part.y-top);
+      }
+    }
+    ctx.restore();
+    // 一整段标题都是编辑区，点到两行之间也能继续编辑。
+    return [{x:x0,y:y0,w:width*k,h:height*k}];
+  }
   function draw(ctx,opts,{w,h}) {
-    if (!opts.visible||!opts.opacity) return;
+    if (!opts.visible||!opts.opacity) return [];
+    if (opts.customMode) return drawText(ctx,opts,w,h);
     const {digits,width,height,rule}=composition(opts);
     // 先按画布确定统一字高。窄体保留原比例，过宽的字体仅横向收窄，切换时上下边界不变。
     const sy=Math.min(w/referenceWidth,h/height)*opts.size/100;
     const sx=sy*Math.min(1,referenceWidth/width);
     ctx.save();
-    ctx.translate((w-width*sx)*opts.positionX/100,(h-height*sy)*opts.positionY/100);
+    const x0=(w-width*sx)*opts.positionX/100,y0=(h-height*sy)*opts.positionY/100;
+    ctx.translate(x0,y0);
     ctx.scale(sx,sy);
     ctx.globalAlpha=opts.opacity/100;
     for (const {g,x,y,edge} of digits) {
@@ -94,11 +159,13 @@
       ctx.restore();
     }
     ctx.restore();
+    // 分开记录各个数字，跨年尾数上下的空白处仍可点选背后的照片。
+    return digits.map(({g,x,y})=>({x:x0+(x-14)*sx,y:y0+(y-rowGap/2)*sy,w:(g.advance+28)*sx,h:step*sy}));
   }
   function specimen(face,year) {
     const {digits,width}=composition({typeface:face.id,year,crossYear:false});
     return '<svg aria-hidden="true" viewBox="-6 -8 '+(width+12)+' '+(H+16)+'" fill="currentColor" fill-rule="'+face.rule+'">'+
       digits.map(({g,x})=>'<path transform="translate('+x+' 0) scale('+H/g.h+')" d="'+g.d+'"/>').join('')+'</svg>';
   }
-  window.YearMark={draw,specimen,faces,next};
+  window.YearMark={draw,specimen,faces,next,textFaces};
 })();

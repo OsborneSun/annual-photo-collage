@@ -4,7 +4,8 @@
   const clamp = (n,a,b) => Math.min(b,Math.max(a,n));
   const defaults = Object.freeze({
     ratio:'2:3', pattern:'natural', seed:0, gap:0, paperColor:'#ffffff',
-    visible:true, year:'2026', crossYear:true, feather:true, typeface:'round',
+    visible:true, year:'2026', crossYear:true, feather:true, typeface:'editorial',
+    customMode:false, customText:null, textFont:'serif',
     size:75, opacity:94, positionX:50, positionY:50
   });
   const crop = () => ({zoom:1, u:.5, v:.5, rotation:0,contain:false});
@@ -76,8 +77,10 @@
   // u、v 是水平和垂直偏移占可移动距离的比例，换用高清原图时仍保留相同取景。
   function fit(photo,r,source=photo.thumb) {
     const odd = photo.rotation % 2;
-    const w = odd ? source.height : source.width;
-    const h = odd ? source.width : source.height;
+    const sw=source.videoWidth || source.displayWidth || source.width;
+    const sh=source.videoHeight || source.displayHeight || source.height;
+    const w = odd ? sh : sw;
+    const h = odd ? sw : sh;
     const k = photo.contain ? Math.min(r.w/w,r.h/h) : Math.max(r.w/w,r.h/h)*photo.zoom;
     const dw=w*k, dh=h*k;
     return {dw,dh, dx:(r.w-dw)*photo.u, dy:(r.h-dh)*photo.v};
@@ -107,9 +110,11 @@
     setup(ctx,state,size);
     const base=dims(state.opts.ratio);
     state.photos.forEach((photo,i)=>paintCell(ctx,photo,project(slots[i],base,size),previews?.get(photo.thumb)));
-    if (state.photos.length) year(ctx,state.opts,size);
+    return state.photos.length ? year(ctx,state.opts,size) : [];
   }
   async function jpeg(state,size,progress,cancel) {
+    // 先固定字库，避免 6K 分带导出过程中途切换表情字形。
+    if (state.opts.customMode) await TitleEmoji.ready;
     const base=dims(state.opts.ratio);
     const cells=boxes(state).map(r=>project(r,base,size));
     // 分带导出时，同一张照片可能跨越多个区域。按解码后的像素数控制缓存，
